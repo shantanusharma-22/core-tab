@@ -216,6 +216,6 @@ Have an idea? [Open an issue](https://github.com/better-tab/better-tab/issues/ne
 
 ## License
 
-BetterTab is released under the [MIT License](LICENSE). You're free to use, change and share it.
+coretab is released under the [MIT License](LICENSE). You're free to use, change and share it.
 
 <p align="center">Made with care by the BetterTab community. If BetterTab makes your new tab a little nicer, a ⭐ on GitHub means a lot.</p>

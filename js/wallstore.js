@@ -3,7 +3,7 @@
 
 /* ---------------- wallpapers ---------------- */
 
-const DB_NAME = 'bettertab';
+const DB_NAME = 'coretab';
 const DB_VERSION = 1;
 const STORE = 'wallpapers';
 
@@ -49,7 +49,7 @@ export async function listWallpapers() {
 // "model_quantized" is the variant Transformers.js uses by default in browsers.
 export const MODEL_URL = 'https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/main/onnx/model_quantized.onnx';
 export const MODEL_SIZE_MB = 27;
-const CACHE = 'bettertab-engine-v2';
+const CACHE = 'coretab-engine-v2';
 const OLD_CACHES = [];
 
 export async function engineInstalled() {

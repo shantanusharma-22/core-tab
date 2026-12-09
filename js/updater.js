@@ -16,7 +16,7 @@ import { unzip } from './unzip.js';
 import { compareVersions, currentVersion } from './updates.js';
 import * as store from './store.js';
 
-const DB = 'bettertab-updater', STORE = 'handles', KEY = 'folder';
+const DB = 'coretab-updater', STORE = 'handles', KEY = 'folder';
 export const JUST_UPDATED = 'upd:just';
 
 /** True where "Update now" can work: an extension page in a browser with folder access. */
@@ -74,7 +74,7 @@ async function folderToUpdate(beforePick) {
     }
   }
   if (beforePick && !(await beforePick())) throw new DOMException('Cancelled', 'AbortError');
-  dir = await window.showDirectoryPicker({ id: 'bettertab', mode: 'readwrite' });
+  dir = await window.showDirectoryPicker({ id: 'coretab', mode: 'readwrite' });
   await checkFolder(dir);
   await saveFolder(dir);
   return dir;
