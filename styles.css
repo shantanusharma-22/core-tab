@@ -2860,7 +2860,7 @@ body.clock-fade-off:not(.clock-mini) .clock { -webkit-mask-image: none; mask-ima
 }
 .upd-x:hover { background: rgba(255,255,255,.12); color: #fff; }
 .upd-note.busy .upd-x { visibility: hidden; }
-/* lines in a confirm dialog can break (e.g. the "Choose your BetterTab folder" steps) */
+/* lines in a confirm dialog can break (e.g. the "Choose your coretab folder" steps) */
 .ui-pop p { white-space: pre-line; }
 @media (prefers-reduced-motion: reduce) { .upd-note { transition-duration: .01s; } }
 /* "Update now": progress and errors show in the notice's own line */

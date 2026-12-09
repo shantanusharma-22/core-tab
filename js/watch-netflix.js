@@ -2,7 +2,7 @@
 // so the last title seen for each /watch/<id> is remembered. Artwork comes from the
 // box-art images on Netflix's browse pages, matched by title.
 (() => {
-  const W = window.BetterTabWatch;
+  const W = window.CoreTabWatch;
   if (!W || window.__betterTabNetflix) return;
   window.__betterTabNetflix = true;
 
