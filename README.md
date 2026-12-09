@@ -5,7 +5,7 @@
 <p align="center"><b>A new tab that feels like a quiet place, not another to-do list.</b></p>
 
 <p align="center">
-  <a href="https://github.com/shantanusharma-22/better-tab/releases/latest"><img src="https://img.shields.io/github/v/release/shantanusharma-22/better-tab?label=release&color=7a86ff" alt="Latest release"></a>
+  <a href="https://github.com/shantanusharma-22/core-tab/releases/latest"><img src="https://img.shields.io/github/v/release/shantanusharma-22/core-tab?label=release&color=7a86ff" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4?logo=googlechrome&logoColor=white" alt="Chrome Manifest V3">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/PRs-welcome-ff7aa8" alt="Pull requests welcome">
@@ -14,7 +14,7 @@
 <p align="center"><img src="assets/screenshot.jpg" width="820" alt="coretab: a large clock sitting behind rolling hills at dusk, with a search bar and a small dock of apps below"></p>
 
 <p align="center">
-  <a href="https://github.com/shantanusharma-22/better-tab/releases/latest/download/Coretab.zip"><img src="https://img.shields.io/badge/Download-Coretab-7a86ff?style=for-the-badge&logo=googlechrome&logoColor=white" height="44" alt="Download Coretab"></a>
+  <a href="https://github.com/shantanusharma-22/core-tab/releases/latest/download/Coretab.zip"><img src="https://img.shields.io/badge/Download-Coretab-7a86ff?style=for-the-badge&logo=googlechrome&logoColor=white" height="44" alt="Download Coretab"></a>
 </p>
 
 <p align="center"><b>Set up in about a minute:</b></p>
@@ -86,7 +86,7 @@ A few ideas guide every decision:
 
 coretab isn't on the Chrome Web Store yet, so you load it yourself. It takes about a minute.
 
-1. **Download it.** Click **[Download Coretab](https://github.com/shantanusharma-22/better-tab/releases/latest/download/Coretab.zip)**, or get `Coretab.zip` from the [latest release](https://github.com/shantanusharma-22/better-tab/releases/latest).
+1. **Download it.** Click **[Download Coretab](https://github.com/shantanusharma-22/core-tab/releases/latest/download/Coretab.zip)**, or get `Coretab.zip` from the [latest release](https://github.com/shantanusharma-22/core-tab/releases/latest).
 2. **Unzip it** somewhere it can stay, for example your Documents folder. You get a folder called `coretab`. Chrome loads the extension from this folder, so don't delete or move it afterwards.
 3. **Open the extensions page.** Type `chrome://extensions` in the address bar and press Enter.
 4. **Turn on Developer mode** with the switch in the top-right corner.
@@ -196,7 +196,7 @@ A few things that keep the project feeling like itself:
 - **Keep it light.** Plain JavaScript modules, no frameworks, no build tools.
 - **Respect reduced motion.** Animations should be skipped when the system asks for less motion.
 
-Not sure where to start? Open an [issue](https://github.com/shantanusharma-22/better-tab/issues) to report a bug, suggest a feature, or ask a question.
+Not sure where to start? Open an [issue](https://github.com/shantanusharma-22/core-tab/issues) to report a bug, suggest a feature, or ask a question.
 
 ## Roadmap
 
@@ -205,7 +205,7 @@ Not sure where to start? Open an [issue](https://github.com/shantanusharma-22/be
 - Firefox support
 - Sync settings across your computers (optional)
 
-Have an idea? [Open an issue](https://github.com/shantanusharma-22/better-tab/issues/new).
+Have an idea? [Open an issue](https://github.com/shantanusharma-22/core-tab/issues/new).
 
 ## Acknowledgements
 
