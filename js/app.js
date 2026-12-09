@@ -1766,7 +1766,7 @@ async function exportBackup() {
   const blob = new Blob([JSON.stringify({ betterTab: 1, ...all }, null, 1)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'bettertab-backup.json';
+  a.download = 'coretab-backup.json';
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
@@ -2305,8 +2305,8 @@ function closeEngine() {
 }
 window.addEventListener('message', (e) => {
   if (e.origin !== location.origin || e.source !== engineFrame.contentWindow) return;
-  if (e.data?.type === 'bettertab-engine-close') closeEngine();
-  if (e.data?.type === 'bettertab-engine-saved') { applyWallpaper(); setTimeout(closeEngine, 700); }
+  if (e.data?.type === 'coretab-engine-close') closeEngine();
+  if (e.data?.type === 'coretab-engine-saved') { applyWallpaper(); setTimeout(closeEngine, 700); }
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !engineOverlay.hidden) closeEngine(); });
 engineOverlay.addEventListener('click', (e) => { if (e.target === engineOverlay) closeEngine(); });
