@@ -2,7 +2,7 @@
 // …). Click one to open its inbox.
 //
 // Found through Gmail's inbox feed (mail.google.com/mail/u/N/feed/atom), read with the browser's
-// own Gmail sign-in: it says which email is signed in at each number. BetterTab asks /u/0, /u/1,
+// own Gmail sign-in: it says which email is signed in at each number. coretab asks /u/0, /u/1,
 // … until a number isn't signed in. No password or token is involved, and the list is kept only
 // on this computer ('gacc:list', left out of backups).
 import * as store from './store.js';

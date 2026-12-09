@@ -8,7 +8,7 @@
 //      address (/shows/<show>/<id>/<episode>/<id>/watch), and the page's preview
 //      image when it belongs to this page.
 (() => {
-  const W = window.BetterTabWatch;
+  const W = window.CoreTabWatch;
   if (!W || window.__betterTabHotstar) return;
   window.__betterTabHotstar = true;
 

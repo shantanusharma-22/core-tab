@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "BetterTab",
+  "name": "coretab",
   "version": "1.0.0",
   "description": "A TV-style new tab page with a clock behind the mountains and a dock of your own apps.",
   "chrome_url_overrides": {

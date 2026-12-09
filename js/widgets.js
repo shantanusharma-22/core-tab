@@ -832,7 +832,7 @@ async function accountEditor(box, w, changed, redraw) {
   const auth = await P.getAuth();
   box.innerHTML = '';
   if (!P.canSignIn()) {
-    box.innerHTML = '<p class="pn-hint">Sign-in works when BetterTab runs as a Chrome extension.</p>';
+    box.innerHTML = '<p class="pn-hint">Sign-in works when coretab runs as a Chrome extension.</p>';
     return;
   }
   if (auth.token) {

@@ -1,4 +1,4 @@
-// "A new version is out": once a day BetterTab asks GitHub for the latest release and, when it's
+// "A new version is out": once a day coretab asks GitHub for the latest release and, when it's
 // newer than the version installed, the new tab shows a small notice with What's new and Download.
 // It can only tell you: an extension loaded with "Load unpacked" isn't updated by the browser.
 //
