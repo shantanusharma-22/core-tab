@@ -1,28 +1,28 @@
-<p align="center"><img src="assets/logo.png" width="112" height="112" alt="BetterTab logo"></p>
+<p align="center"><img src="assets/logo.png" width="112" height="112" alt="coretab logo"></p>
 
-<h1 align="center">BetterTab</h1>
+<h1 align="center">coretab</h1>
 
 <p align="center"><b>A new tab that feels like a quiet place, not another to-do list.</b></p>
 
 <p align="center">
-  <a href="https://github.com/better-tab/better-tab/releases/latest"><img src="https://img.shields.io/github/v/release/better-tab/better-tab?label=release&color=7a86ff" alt="Latest release"></a>
+  <a href="https://github.com/shantanusharma-22/better-tab/releases/latest"><img src="https://img.shields.io/github/v/release/shantanusharma-22/better-tab?label=release&color=7a86ff" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4?logo=googlechrome&logoColor=white" alt="Chrome Manifest V3">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/PRs-welcome-ff7aa8" alt="Pull requests welcome">
 </p>
 
-<p align="center"><img src="assets/screenshot.jpg" width="820" alt="BetterTab: a large clock sitting behind rolling hills at dusk, with a search bar and a small dock of apps below"></p>
+<p align="center"><img src="assets/screenshot.jpg" width="820" alt="coretab: a large clock sitting behind rolling hills at dusk, with a search bar and a small dock of apps below"></p>
 
 <p align="center">
-  <a href="https://github.com/better-tab/better-tab/releases/latest/download/BetterTab.zip"><img src="https://img.shields.io/badge/Download-BetterTab-7a86ff?style=for-the-badge&logo=googlechrome&logoColor=white" height="44" alt="Download BetterTab"></a>
+  <a href="https://github.com/shantanusharma-22/better-tab/releases/latest/download/Coretab.zip"><img src="https://img.shields.io/badge/Download-Coretab-7a86ff?style=for-the-badge&logo=googlechrome&logoColor=white" height="44" alt="Download Coretab"></a>
 </p>
 
 <p align="center"><b>Set up in about a minute:</b></p>
 
 <p align="center">
-  1. Unzip the download and keep the <code>BetterTab</code> folder somewhere it can stay<br>
+  1. Unzip the download and keep the <code>coretab</code> folder somewhere it can stay<br>
   2. Open <code>chrome://extensions</code> and turn on <b>Developer mode</b> (top right)<br>
-  3. Click <b>Load unpacked</b> and choose the <code>BetterTab</code> folder<br>
+  3. Click <b>Load unpacked</b> and choose the <code>coretab</code> folder<br>
   4. Open a new tab and choose <b>Keep it</b> if Chrome asks
 </p>
 
@@ -30,11 +30,11 @@
 
 ---
 
-## Why BetterTab
+## Why coretab
 
 You open a new tab dozens of times a day. Most of the time it's for a split second, on the way to somewhere else. But that split second sets the mood. A wall of tiles, news headlines and notification counts makes you feel busy before you've even started. A blank white page feels like nothing at all.
 
-BetterTab tries to make that moment feel calm. It's built like the home screen of a good TV: a beautiful picture, a big clock tucked *behind* the landscape so it feels part of the scene, and only the few things you actually reach for, waiting quietly at the bottom. Nothing blinks, nothing asks for your attention, nothing tries to sell you anything.
+coretab tries to make that moment feel calm. It's built like the home screen of a good TV: a beautiful picture, a big clock tucked *behind* the landscape so it feels part of the scene, and only the few things you actually reach for, waiting quietly at the bottom. Nothing blinks, nothing asks for your attention, nothing tries to sell you anything.
 
 A few ideas guide every decision:
 
@@ -84,26 +84,26 @@ A few ideas guide every decision:
 
 ## Install in Chrome
 
-BetterTab isn't on the Chrome Web Store yet, so you load it yourself. It takes about a minute.
+coretab isn't on the Chrome Web Store yet, so you load it yourself. It takes about a minute.
 
-1. **Download it.** Click **[Download BetterTab](https://github.com/better-tab/better-tab/releases/latest/download/BetterTab.zip)**, or get `BetterTab.zip` from the [latest release](https://github.com/better-tab/better-tab/releases/latest).
-2. **Unzip it** somewhere it can stay, for example your Documents folder. You get a folder called `BetterTab`. Chrome loads the extension from this folder, so don't delete or move it afterwards.
+1. **Download it.** Click **[Download Coretab](https://github.com/shantanusharma-22/better-tab/releases/latest/download/Coretab.zip)**, or get `Coretab.zip` from the [latest release](https://github.com/shantanusharma-22/better-tab/releases/latest).
+2. **Unzip it** somewhere it can stay, for example your Documents folder. You get a folder called `coretab`. Chrome loads the extension from this folder, so don't delete or move it afterwards.
 3. **Open the extensions page.** Type `chrome://extensions` in the address bar and press Enter.
 4. **Turn on Developer mode** with the switch in the top-right corner.
 5. **Click "Load unpacked"** (top left) and choose the unzipped folder: the one that contains `manifest.json`.
 6. **Open a new tab.** If Chrome asks whether to keep the changed new tab page, choose **Keep it**.
 
-That's it. The BetterTab icon now appears in your extensions list.
+That's it. The coretab icon now appears in your extensions list.
 
 > **Works in other Chromium browsers too.** Edge (`edge://extensions`), Brave (`brave://extensions`), Arc, Opera and Vivaldi all support "Load unpacked" in the same way.
 
 ### Updating
 
-BetterTab tells you when a new release is out: a small notice appears in the corner of the new tab.
+coretab tells you when a new release is out: a small notice appears in the corner of the new tab.
 
-**One click:** press **Update now**. The first time, your browser asks you to pick your `BetterTab` folder and allow BetterTab to edit it (it remembers the folder after that). BetterTab then downloads the release from GitHub, puts the new files in that folder and restarts itself. You can also start it from **Settings → About → Update now**.
+**One click:** press **Update now**. The first time, your browser asks you to pick your `coretab` folder and allow coretab to edit it (it remembers the folder after that). coretab then downloads the release from GitHub, puts the new files in that folder and restarts itself. You can also start it from **Settings → About → Update now**.
 
-**By hand:** download the new release, unzip it over the old folder, then press the **↻ reload** button on BetterTab's card in `chrome://extensions`.
+**By hand:** download the new release, unzip it over the old folder, then press the **↻ reload** button on coretab's card in `chrome://extensions`.
 
 Either way your settings, notes and wallpapers are kept, because they live in the browser, not in the folder.
 
@@ -111,7 +111,7 @@ If you cloned the repository instead, just `git pull` and press reload.
 
 ### Uninstalling
 
-Click **Remove** on BetterTab's card in `chrome://extensions`. This also deletes everything BetterTab saved in your browser. If you want to keep your apps, modes and settings, use **Settings → Backup → Export** first (wallpapers you made aren't included in the backup).
+Click **Remove** on coretab's card in `chrome://extensions`. This also deletes everything coretab saved in your browser. If you want to keep your apps, modes and settings, use **Settings → Backup → Export** first (wallpapers you made aren't included in the backup).
 
 ## Getting started
 
@@ -138,12 +138,12 @@ Click **Remove** on BetterTab's card in `chrome://extensions`. This also deletes
 
 ## Privacy
 
-BetterTab has no backend. It doesn't collect analytics, doesn't use cookies and doesn't send your data anywhere.
+coretab has no backend. It doesn't collect analytics, doesn't use cookies and doesn't send your data anywhere.
 
 - **Settings, apps, notes, widgets and wallpapers** are stored in your browser (`chrome.storage` and IndexedDB).
 - **Keep watching** reads only the title, episode, poster and progress from the video player on Prime Video, Netflix and JioHotstar, and saves them on this computer. Turning it off deletes what was saved.
 - **Gmail accounts** reads Gmail's own inbox feed (`mail.google.com/mail/u/0/feed/atom`, `/u/1`, …) with your browser's existing Gmail sign-in, to learn which email is at each number. Nothing else is used, and the list is kept on this computer and left out of backups.
-- **Update check:** once a day BetterTab asks GitHub (`api.github.com`) for the latest release, to tell you when a new version is out. It sends nothing about you, and you can turn it off in **Settings → About**.
+- **Update check:** once a day coretab asks GitHub (`api.github.com`) for the latest release, to tell you when a new version is out. It sends nothing about you, and you can turn it off in **Settings → About**.
 - **Network requests** are made only for what you use: app icons (from the sites themselves, the App Store, or Brandfetch if you add a key), weather from [Open-Meteo](https://open-meteo.com/), the depth model from Hugging Face when you choose to download it, and the services you connect in widgets (Google Calendar, GitHub, GitLab, Jira, Pinterest). Tokens for those stay on this computer and are left out of backups.
 
 ### Why it asks for these permissions
@@ -159,7 +159,7 @@ BetterTab has no backend. It doesn't collect analytics, doesn't use cookies and 
 ## Project structure
 
 ```
-better-tab/
+coretab/
 ├── manifest.json        Chrome extension manifest (MV3)
 ├── newtab.html          The new tab page
 ├── styles.css           All styles for the new tab
@@ -181,7 +181,7 @@ There's no build step. Edit a file, press **↻ reload** on the extension card, 
 
 ## Contributing
 
-BetterTab is open source, and contributions of every size are welcome: a bug report, a typo fix, a new widget, a wallpaper, or a whole new idea.
+coretab is open source, and contributions of every size are welcome: a bug report, a typo fix, a new widget, a wallpaper, or a whole new idea.
 
 1. **Fork** this repository and clone your fork.
 2. **Load it in Chrome** with *Load unpacked* (see [Install](#install-in-chrome)).
@@ -196,7 +196,7 @@ A few things that keep the project feeling like itself:
 - **Keep it light.** Plain JavaScript modules, no frameworks, no build tools.
 - **Respect reduced motion.** Animations should be skipped when the system asks for less motion.
 
-Not sure where to start? Open an [issue](https://github.com/better-tab/better-tab/issues) to report a bug, suggest a feature, or ask a question.
+Not sure where to start? Open an [issue](https://github.com/shantanusharma-22/better-tab/issues) to report a bug, suggest a feature, or ask a question.
 
 ## Roadmap
 
@@ -205,7 +205,7 @@ Not sure where to start? Open an [issue](https://github.com/better-tab/better-ta
 - Firefox support
 - Sync settings across your computers (optional)
 
-Have an idea? [Open an issue](https://github.com/better-tab/better-tab/issues/new).
+Have an idea? [Open an issue](https://github.com/shantanusharma-22/better-tab/issues/new).
 
 ## Acknowledgements
 
@@ -218,4 +218,4 @@ Have an idea? [Open an issue](https://github.com/better-tab/better-tab/issues/ne
 
 coretab is released under the [MIT License](LICENSE). You're free to use, change and share it.
 
-<p align="center">Made with care by the BetterTab community. If BetterTab makes your new tab a little nicer, a ⭐ on GitHub means a lot.</p>
+<p align="center">Made with care by the coretab community. If coretab makes your new tab a little nicer, a ⭐ on GitHub means a lot.</p>
