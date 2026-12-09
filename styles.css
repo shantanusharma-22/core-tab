@@ -647,6 +647,156 @@ dialog label.adv-mini {
 .wc-title { font-size: 15.5px; font-weight: 700; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wc-ep { font-size: 12px; color: rgba(255,255,255,.72); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wc-bar { height: 3px; border-radius: 3px; background: rgba(255,255,255,.22); margin-top: 9px; overflow: hidden; }
+
+/* ---------- recently closed ---------- */
+.recent {
+  pointer-events: auto;
+  /* As wide as the bar: it fills the column but never makes the column wider. */
+  width: 100%; contain: inline-size; min-width: 0;
+  margin: 0 0 14px;
+  transition: opacity .3s var(--ease), transform .3s var(--ease);
+}
+.dock-stack:has(.dock.open) .recent { transform: translateY(8px); pointer-events: none; }
+.recent-label { transition: opacity .3s var(--ease), color .5s ease; }
+.dock-stack:has(.dock.open) .recent :is(.recent-label, .watch-card, .cw-arrow),
+.dock-stack.mode-out .recent :is(.recent-label, .watch-card, .cw-arrow) { opacity: 0 !important; }
+.recent-label {
+  font-size: 13.5px; font-weight: 600; color: rgba(255,255,255,.92);
+  text-shadow: 0 1px 8px rgba(0,0,0,.4);
+  margin: 0 0 8px 2px;
+}
+.recent-scroll { position: relative; }
+.recent-row {
+  display: flex; gap: 12px; overflow-x: auto; overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity; scroll-behavior: smooth; scrollbar-width: none;
+  padding: 6px 2px 10px; margin: -6px -2px -10px; /* room for the cards' lift and shadow */
+}
+.recent-row::-webkit-scrollbar { display: none; }
+.recent-row > .watch-card { flex: none; scroll-snap-align: start; }
+.recent-row > .watch-card.at-edge {
+  -webkit-mask-image: linear-gradient(to right, transparent var(--fa), #000 calc(var(--fa) + 72px), #000 calc(var(--fb) - 72px), transparent var(--fb));
+  mask-image: linear-gradient(to right, transparent var(--fa), #000 calc(var(--fa) + 72px), #000 calc(var(--fb) - 72px), transparent var(--fb));
+}
+.cw-arrow { /* same as .cw-arrow above but redefined here for specificity */
+  position: absolute; top: 50%; z-index: 2; width: 32px; height: 32px; margin-top: -16px; border-radius: 50%;
+  border: 1px solid var(--stroke); background: var(--glass-strong); color: #fff; cursor: pointer;
+  display: grid; place-items: center; opacity: 0; pointer-events: none;
+  backdrop-filter: blur(16px); transition: opacity .25s, transform .2s;
+}
+.cw-arrow.left { left: 4px; }
+.cw-arrow.right { right: 4px; }
+.recent.overflow-l .cw-arrow.left, .recent.overflow-r .cw-arrow.right { opacity: 1; pointer-events: auto; }
+.cw-arrow:hover { transform: scale(1.1); }
+.watch-card {
+  position: relative;
+  display: flex; align-items: center; gap: 12px;
+  width: 330px; padding: 12px 14px 12px 12px;
+  border-radius: 18px;
+  color: #fff; text-decoration: none;
+  background: rgba(14, 26, 30, .32);
+  border: 1px solid var(--stroke);
+  backdrop-filter: blur(28px) saturate(160%); -webkit-backdrop-filter: blur(28px) saturate(160%);
+  box-shadow: 0 10px 30px rgba(0,0,0,.28);
+  transition: transform .25s var(--ease), background .2s, opacity .3s var(--ease);
+  animation: pop .35s var(--ease);
+}
+.watch-card:hover, .watch-card:focus-visible { transform: translateY(-3px); background: rgba(24, 38, 42, .6); outline: none; }
+.watch-card:focus-visible { box-shadow: 0 0 0 3px rgba(255,255,255,.9); }
+.wc-thumb {
+  width: 120px; height: 75px; flex: none; border-radius: 11px; overflow: hidden;
+  background: linear-gradient(135deg, #1d3a44, #0f2026);
+  display: grid; place-items: center;
+}
+.wc-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wc-thumb .wc-play { width: 26px; height: 26px; color: rgba(255,255,255,.75); }
+.wc-body { flex: 1; min-width: 0; }
+.wc-service {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+  color: rgba(255,255,255,.7);
+}
+.wc-badge { width: 14px; height: 14px; border-radius: 4px; flex: none; overflow: hidden; display: grid; place-items: center; background: #1399ff; }
+.wc-badge img { width: 100%; height: 100%; object-fit: cover; }
+.wc-title { font-size: 15.5px; font-weight: 700; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wc-ep { font-size: 12px; color: rgba(255,255,255,.72); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wc-bar { height: 3px; border-radius: 3px; background: rgba(255,255,255,.22); margin-top: 9px; overflow: hidden; }
+  display: flex; flex-direction: column; align-items: flex-start;
+  max-width: 94vw;
+}
+.continue {
+  pointer-events: auto;
+  /* As wide as the bar: it fills the column but never makes the column wider. */
+  width: 100%; contain: inline-size; min-width: 0;
+  margin: 0 0 14px;
+  transition: opacity .3s var(--ease), transform .3s var(--ease);
+}
+.dock-stack:has(.dock.open) .continue { transform: translateY(8px); pointer-events: none; }
+.continue-label { transition: opacity .3s var(--ease), color .5s ease; }
+.dock-stack:has(.dock.open) .continue :is(.continue-label, .watch-card, .cw-arrow),
+.dock-stack.mode-out .continue :is(.continue-label, .watch-card, .cw-arrow) { opacity: 0 !important; }
+.continue-label {
+  font-size: 13.5px; font-weight: 600; color: rgba(255,255,255,.92);
+  text-shadow: 0 1px 8px rgba(0,0,0,.4);
+  margin: 0 0 8px 2px;
+}
+.continue-scroll { position: relative; }
+.continue-row {
+  display: flex; gap: 12px; overflow-x: auto; overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity; scroll-behavior: smooth; scrollbar-width: none;
+  padding: 6px 2px 10px; margin: -6px -2px -10px; /* room for the cards' lift and shadow */
+}
+.continue-row::-webkit-scrollbar { display: none; }
+.continue-row > .watch-card { flex: none; scroll-snap-align: start; }
+/* more cards hidden on a side: cards fade out toward that edge, and it gets an arrow.
+   The fade is a mask on each card at the edge (set from app.js), not on the row:
+   a mask on the row would switch off the cards' background blur. */
+.continue-row > .watch-card.at-edge {
+  -webkit-mask-image: linear-gradient(to right, transparent var(--fa), #000 calc(var(--fa) + 72px), #000 calc(var(--fb) - 72px), transparent var(--fb));
+  mask-image: linear-gradient(to right, transparent var(--fa), #000 calc(var(--fa) + 72px), #000 calc(var(--fb) - 72px), transparent var(--fb));
+}
+.cw-arrow {
+  position: absolute; top: 50%; z-index: 2; width: 32px; height: 32px; margin-top: -16px; border-radius: 50%;
+  border: 1px solid var(--stroke); background: var(--glass-strong); color: #fff; cursor: pointer;
+  display: grid; place-items: center; opacity: 0; pointer-events: none;
+  backdrop-filter: blur(16px); transition: opacity .25s, transform .2s;
+}
+.cw-arrow.left { left: 4px; }
+.cw-arrow.right { right: 4px; }
+.continue.overflow-l .cw-arrow.left, .continue.overflow-r .cw-arrow.right { opacity: 1; pointer-events: auto; }
+.cw-arrow:hover { transform: scale(1.1); }
+.watch-card {
+  position: relative;
+  display: flex; align-items: center; gap: 12px;
+  width: 330px; padding: 12px 14px 12px 12px;
+  border-radius: 18px;
+  color: #fff; text-decoration: none;
+  background: rgba(14, 26, 30, .32);
+  border: 1px solid var(--stroke);
+  backdrop-filter: blur(28px) saturate(160%); -webkit-backdrop-filter: blur(28px) saturate(160%);
+  box-shadow: 0 10px 30px rgba(0,0,0,.28);
+  transition: transform .25s var(--ease), background .2s, opacity .3s var(--ease);
+  animation: pop .35s var(--ease);
+}
+.watch-card:hover, .watch-card:focus-visible { transform: translateY(-3px); background: rgba(24, 38, 42, .6); outline: none; }
+.watch-card:focus-visible { box-shadow: 0 0 0 3px rgba(255,255,255,.9); }
+.wc-thumb {
+  width: 120px; height: 75px; flex: none; border-radius: 11px; overflow: hidden;
+  background: linear-gradient(135deg, #1d3a44, #0f2026);
+  display: grid; place-items: center;
+}
+.wc-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wc-thumb .wc-play { width: 26px; height: 26px; color: rgba(255,255,255,.75); }
+.wc-body { flex: 1; min-width: 0; }
+.wc-service {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+  color: rgba(255,255,255,.7);
+}
+.wc-badge { width: 14px; height: 14px; border-radius: 4px; flex: none; overflow: hidden; display: grid; place-items: center; background: #1399ff; }
+.wc-badge img { width: 100%; height: 100%; object-fit: cover; }
+.wc-title { font-size: 15.5px; font-weight: 700; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wc-ep { font-size: 12px; color: rgba(255,255,255,.72); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wc-bar { height: 3px; border-radius: 3px; background: rgba(255,255,255,.22); margin-top: 9px; overflow: hidden; }
 .wc-bar span { display: block; height: 100%; border-radius: inherit; background: #fff; }
 .wc-x {
   /* a bare ✕ tucked inside the card's top-right corner */
@@ -2864,3 +3014,37 @@ body.clock-fade-off:not(.clock-mini) .clock { -webkit-mask-image: none; mask-ima
 .ui-pop p { white-space: pre-line; }
 @media (prefers-reduced-motion: reduce) { .upd-note { transition-duration: .01s; } }
 /* "Update now": progress and errors show in the notice's own line */
+
+/* Quick switcher (Ctrl+K) */
+.quick-switcher-overlay {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(14, 26, 30, .85); backdrop-filter: blur(8px);
+  z-index: 1000; display: flex; flex-direction: column;
+  align-items: stretch; padding: 20px; gap: 12px; opacity: 0;
+  transition: opacity .2s; pointer-events: none;
+}
+.quick-switcher-overlay.visible { opacity: 1; pointer-events: auto; }
+.quick-switcher-header { display: flex; justify-content: space-between; align-items: center; }
+.quick-switcher-header h2 { margin: 0; color: #fff; font-size: 16px; }
+.quick-switcher-close { background: none; border: none; color: #888; cursor: pointer; padding: 4px; }
+.quick-switcher-close svg { width: 18px; height: 18px; }
+.quick-switcher-input-wrapper { width: 100%; }
+.quick-switcher-input {
+  width: 100%; padding: 12px 16px; font-size: 16px;
+  background: rgba(255,255,255,.08); border: 1px solid var(--stroke);
+  border-radius: 10px; color: #fff; outline: none;
+  transition: border-color .2s, background .2s;
+}
+.quick-switcher-input:focus { border-color: var(--accent); background: rgba(255,255,255,.12); }
+.quick-switcher-input::placeholder { color: #666; }
+.quick-switcher-results { max-height: 300px; overflow: auto; width: 100%; }
+.quick-switcher-results::-webkit-scrollbar { display: none; }
+.quick-switcher-item {
+  padding: 10px 16px; margin: 4px 0; background: rgba(255,255,255,.05);
+  border-radius: 8px; cursor: pointer; font-size: 14px;
+  transition: background .15s;
+}
+.quick-switcher-item:hover { background: rgba(255,255,255,.1); }
+.quick-switcher-item:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
+.quick-switcher-no-results { padding: 16px; color: #666; text-align: center; }
+</style>

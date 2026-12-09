@@ -45,6 +45,8 @@ const DEFAULT_SETTINGS = {
   continueWatching: true, // Keep watching: Prime Video
   watchNetflix: true,      // Keep watching: Netflix
   watchHotstar: true,      // Keep watching: JioHotstar
+  watchYouTube: true,      // Keep watching: YouTube
+  watchDisney: true,       // Keep watching: Disney+
   modesOn: true,           // false = one mode: no Chill/Work switcher
   splitModes: false,       // "Separate setups": Chill and Work keep their own settings
   updateCheck: true,       // once a day, ask GitHub whether a newer coretab is out
@@ -65,6 +67,8 @@ const WATCH_SERVICES = [
   { id: 'prime', name: 'Prime Video', setting: 'continueWatching', color: '#1399ff', match: /primevideo\.com|amazon\.[a-z.]+\/(gp\/video|prime)/i },
   { id: 'netflix', name: 'Netflix', setting: 'watchNetflix', color: '#e50914', match: /netflix\.com/i },
   { id: 'hotstar', name: 'JioHotstar', setting: 'watchHotstar', color: '#1f6fe5', match: /hotstar\.com/i },
+  { id: 'youtube', name: 'YouTube', setting: 'watchYouTube', color: '#ff0000', match: /youtube\.com/i },
+  { id: 'disney', name: 'Disney+', setting: 'watchDisney', color: '#ff1a1a', match: /disneyplus\.com/i },
 ];
 const watchKey = (id) => 'watch:' + id;
 
@@ -775,6 +779,16 @@ function allTiles() { return [...dock.querySelectorAll('.tile')].filter((t) => !
 document.addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]') || !$('#menu').hidden || !$('#engineOverlay').hidden) return;
   if (e.target.matches('input, textarea')) return;
+  if (e.key === 'Control' || e.key === 'Meta') { ctrlDown = true; return; }
+  if (e.key === 'k' && (ctrlDown || e.metaKey)) {
+    e.preventDefault();
+    showQuickSwitcher();
+    return;
+  }
+  if (e.key === 'Escape') {
+    ctrlDown = false;
+    hideQuickSwitcher();
+  }
   const open = dock.classList.contains('open');
   if (e.key === 'Escape' && open) { setDrawer(false); $('#drawerBtn')?.focus(); return; }
   if (e.key === 'ArrowUp' && state.settings.barStyle === 'drawer' && !open && dock.contains(document.activeElement)) {
@@ -791,6 +805,101 @@ document.addEventListener('keydown', (e) => {
     openEditor(findApp(tiles[i].dataset.id));
   }
 });
+
+let ctrlDown = false;
+
+function setupQuickSwitcher() {
+  // Create the quick-switcher overlay
+  const overlay = document.createElement('div');
+  overlay.id = 'quickSwitcher';
+  overlay.className = 'quick-switcher-overlay';
+  overlay.innerHTML = `
+    <div class="quick-switcher-header">
+      <span>Quick switcher</span>
+      <button class="quick-switcher-close" aria-label="Close quick switcher">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="quick-switcher-input-wrapper">
+      <input type="text" id="quickSwitcherInput" class="quick-switcher-input" placeholder="Type to filter apps…" autocomplete="off" aria-label="Quick switcher filter">
+    </div>
+    <div class="quick-switcher-results" id="quickSwitcherResults"></div>
+  `;
+  document.body.appendChild(overlay);
+
+  // Close on esc
+  overlay.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      hideQuickSwitcher();
+    }
+  });
+
+  // Close button
+  overlay.querySelector('.quick-switcher-close').addEventListener('click', hideQuickSwitcher);
+
+  // Input handler
+  const input = overlay.querySelector('.quick-switcher-input');
+  const results = overlay.querySelector('.quick-switcher-results');
+  let debounceTimeout = null;
+
+  input.addEventListener('input', () => {
+    if (debounceTimeout) clearTimeout(debounceTimeout);
+    debounceTimeout = setTimeout(() => renderQuickSwitcherResults(input.value), 150);
+  });
+
+  document.addEventListener('click', (e) => {
+    if (e.target.id === 'quickSwitcher') {
+      hideQuickSwitcher();
+    }
+  });
+}
+
+function renderQuickSwitcherResults(query) {
+  const all = allTiles();
+  const filtered = all.filter(t => {
+    const name = t.textContent || t.dataset.name || '';
+    return name.toLowerCase().includes(query.toLowerCase());
+  });
+
+  const resultsEl = $('#quickSwitcherResults');
+  resultsEl.innerHTML = '';
+
+  if (filtered.length === 0) {
+    resultsEl.innerHTML = '<div class="quick-switcher-no-results">No apps found</div>';
+    return;
+  }
+
+  filtered.forEach((el, idx) => {
+    const item = document.createElement('div');
+    item.className = 'quick-switcher-item';
+    item.textContent = el.textContent || el.dataset.name || 'Unnamed';
+    item.dataset.id = el.dataset.id;
+    item.dataset.key = el.dataset.key;
+    item.addEventListener('click', () => {
+      hideQuickSwitcher();
+      el.focus();
+    });
+    resultsEl.appendChild(item);
+  });
+}
+
+function showQuickSwitcher() {
+  if ($('#quickSwitcher')) {
+    $('#quickSwitcherInput').focus();
+    return;
+  }
+  setupQuickSwitcher();
+  $('#quickSwitcher').classList.add('visible');
+  $('#quickSwitcherInput').focus();
+}
+
+function hideQuickSwitcher() {
+  const overlay = $('#quickSwitcher');
+  if (!overlay) return;
+  overlay.classList.remove('visible');
+  setTimeout(() => overlay.remove(), 200);
+  ctrlDown = false;
+}
 
 /* ---------- drag to reorder ---------- */
 
@@ -2442,6 +2551,7 @@ const WATCH_MAX_AGE = 1000 * 60 * 60 * 24 * 21; // hide after 3 weeks
 const MAX_CARDS = 3;
 const continueEl = $('#continue');
 const continueRow = $('#continueRow');
+const recentlyClosedKey = 'recentlyClosed';
 
 // Keep watching scrolls sideways when its cards don't fit the bar's width:
 // faded edges and arrows show where more cards are; trackpad swipes (sideways or up/down) scroll it.
@@ -2527,6 +2637,53 @@ async function renderContinue() {
   setTimeout(updateContinueEdges, 450); // after the cards' entrance animation
 }
 
+const recentEl = $('#recent');
+const recentRow = $('#recentRow');
+
+async function renderRecent() {
+  const got = await store.get([recentlyClosedKey]);
+  const items = (got[recentlyClosedKey] || []).sort((a, b) => b.closedAt - a.closedAt).slice(0, 5);
+  const quiet = dockStack.classList.contains('mode-out');
+  await flip(() => [searchEl, recentEl, ...recentRow.children],
+    () => {
+      recentEl.hidden = !items.length;
+      recentRow.replaceChildren(...items.map((it) => recentCard(it)));
+    },
+    { key: (el) => el.dataset.key || el.id || el, enter: !quiet && booted });
+  recentRow.scrollLeft = 0;
+  requestAnimationFrame(updateRecentEdges);
+  setTimeout(updateRecentEdges, 450);
+}
+
+function updateRecentEdges() {
+  const max = recentRow.scrollWidth - recentRow.clientWidth;
+  recentEl.classList.toggle('overflow-l', recentRow.scrollLeft > 4);
+  recentEl.classList.toggle('overflow-r', recentRow.scrollLeft < max - 4);
+  // Fade the cards that cross a scrollable edge (see .recent-row > .watch-card.at-edge in styles.css).
+  const row = recentRow.getBoundingClientRect();
+  const fl = recentRow.scrollLeft > 4, fr = recentRow.scrollLeft < max - 4;
+  for (const card of recentRow.children) {
+    const r = card.getBoundingClientRect();
+    const a = fl ? row.left - r.left : -9999, b = fr ? row.right - r.left : 9999;
+    const edge = a > -72 || b < r.width + 72;
+    card.classList.toggle('at-edge', edge);
+    if (edge) { card.style.setProperty('--fa', a + 'px'); card.style.setProperty('--fb', b + 'px'); }
+  }
+}
+
+recentRow.addEventListener('scroll', updateRecentEdges, { passive: true });
+new ResizeObserver(updateRecentEdges).observe(recentRow);
+new MutationObserver(() => requestAnimationFrame(updateRecentEdges)).observe(recentRow, { childList: true });
+recentRow.addEventListener('wheel', (e) => {
+  if (recentRow.scrollWidth <= recentRow.clientWidth || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
+  e.preventDefault();
+  recentRow.scrollBy({ left: e.deltaY, behavior: 'auto' });
+}, { passive: false });
+recentEl.querySelectorAll('.cw-arrow').forEach((b) => b.addEventListener('click', () => {
+  const step = Math.max(recentRow.clientWidth * 0.8, 200);
+  recentRow.scrollBy({ left: b.classList.contains('left') ? -step : step });
+}));
+
 function dockTopWithoutWatch() {
   if (continueEl.hidden) return dockStack.getBoundingClientRect().top;
   continueEl.hidden = true;
@@ -2607,6 +2764,51 @@ function watchCard(svc, rec) {
     await exit(card);
     await store.set({ [watchKey(svc.id)]: { ...rec, dismissedAt: Date.now() } });
     renderContinue();
+  });
+
+  card.append(thumb, body, x);
+  return card;
+}
+
+function recentCard(item) {
+  const { url, title, favIconUrl } = item;
+  const card = document.createElement('a');
+  card.className = 'watch-card';
+  card.dataset.key = uid();
+  card.href = url;
+  card.title = title || 'Recently closed';
+
+  const thumb = document.createElement('div');
+  thumb.className = 'wc-thumb';
+  if (favIconUrl) {
+    const img = document.createElement('img');
+    img.alt = '';
+    img.referrerPolicy = 'no-referrer';
+    img.src = favIconUrl;
+    img.onerror = () => { thumb.innerHTML = '<svg class="wc-play" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>'; };
+    thumb.append(img);
+  } else {
+    thumb.innerHTML = '<svg class="wc-play" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>';
+  }
+
+  const body = document.createElement('div');
+  body.className = 'wc-body';
+  const titleEl = document.createElement('div');
+  titleEl.className = 'wc-title';
+  titleEl.textContent = title || 'Tab';
+  body.append(titleEl);
+
+  const x = document.createElement('button');
+  x.className = 'wc-x';
+  x.type = 'button';
+  x.setAttribute('aria-label', 'Close');
+  x.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>';
+  x.addEventListener('click', async (e) => {
+    e.preventDefault(); e.stopPropagation();
+    card.style.pointerEvents = 'none';
+    await exit(card);
+    await store.remove(recentlyClosedKey);
+    renderRecent();
   });
 
   card.append(thumb, body, x);
@@ -2827,6 +3029,7 @@ async function boot() {
   showWidgetsFirst();
   refreshWeather();
   addGoogleFolder();
+  await renderRecent().catch(() => {});
   setTimeout(showClockFirst, 1500); // a wallpaper that never loads still gets its clock
   setTimeout(showWidgetsFirst, 1500); // and widgets show even if something above got stuck
   setTimeout(() => showUpdate(), 1500); // after the page has settled
@@ -2844,6 +3047,7 @@ async function boot() {
   // Keep several open tabs in sync, and pick up Prime Video progress live.
   store.onChange(async (changes) => {
     if (Object.keys(changes).some((k) => k.startsWith('watch:') && k !== 'watch:netflix-art')) renderContinue();
+    if (changes[recentlyClosedKey]) await renderRecent();
     if (!changes.state || selfWrite) return;
     const fresh = (await store.get('state')).state;
     if (!fresh) return;

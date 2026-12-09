@@ -40,17 +40,43 @@
         "js/watch-hotstar.js"
       ],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "*://*.youtube.com/*",
+        "*://youtube.com/*"
+      ],
+      "js": [
+        "js/watch-core.js",
+        "js/watch-youtube.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "*://*.disneyplus.com/*",
+        "*://disneyplus.com/*"
+      ],
+      "js": [
+        "js/watch-core.js",
+        "js/watch-disney.js"
+      ],
+      "run_at": "document_idle"
     }
   ],
   "permissions": [
     "storage",
     "unlimitedStorage",
     "favicon",
-    "geolocation"
+    "geolocation",
+    "tabs"
   ],
   "host_permissions": [
     "<all_urls>"
   ],
+  "background": {
+    "service_worker": "js/background.js"
+  },
   "icons": {
     "16": "assets/icon16.png",
     "32": "assets/icon32.png",
