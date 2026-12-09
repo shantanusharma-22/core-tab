@@ -2770,6 +2770,23 @@ function watchCard(svc, rec) {
   return card;
 }
 
+// Real thumbnail for video-site tabs (YouTube) so the card shows the video, not the favicon.
+function recentThumb(url, favIconUrl) {
+  try {
+    const u = new URL(url);
+    const host = u.hostname;
+    let id = null;
+    if (host === 'youtu.be') id = u.pathname.slice(1);
+    else if (/(^|\.)youtube\.com$/.test(host)) {
+      const parts = u.pathname.split('/').filter(Boolean);
+      id = u.searchParams.get('v') || u.searchParams.get('vi');
+      if ((!id || id === 'v') && (parts[0] === 'shorts' || parts[0] === 'embed')) id = parts[1];
+    }
+    if (id) return `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+  } catch {}
+  return favIconUrl;
+}
+
 function recentCard(item) {
   const { url, title, favIconUrl } = item;
   const card = document.createElement('a');
@@ -2780,11 +2797,12 @@ function recentCard(item) {
 
   const thumb = document.createElement('div');
   thumb.className = 'wc-thumb';
-  if (favIconUrl) {
+  const thumbUrl = recentThumb(url, favIconUrl);
+  if (thumbUrl) {
     const img = document.createElement('img');
     img.alt = '';
     img.referrerPolicy = 'no-referrer';
-    img.src = favIconUrl;
+    img.src = thumbUrl;
     img.onerror = () => { thumb.innerHTML = '<svg class="wc-play" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>'; };
     thumb.append(img);
   } else {
@@ -2794,7 +2812,7 @@ function recentCard(item) {
   const body = document.createElement('div');
   body.className = 'wc-body';
   const titleEl = document.createElement('div');
-  titleEl.className = 'wc-title';
+  titleEl.className = 'wc-title recent-title';
   titleEl.textContent = title || 'Tab';
   body.append(titleEl);
 

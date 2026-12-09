@@ -720,6 +720,8 @@ dialog label.adv-mini {
 .wc-title { font-size: 15.5px; font-weight: 700; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wc-ep { font-size: 12px; color: rgba(255,255,255,.72); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wc-bar { height: 3px; border-radius: 3px; background: rgba(255,255,255,.22); margin-top: 9px; overflow: hidden; }
+/* Recently-closed titles show in full (wrap) instead of clipping. */
+.recent-title { white-space: normal; text-overflow: clip; word-break: break-word; }
   display: flex; flex-direction: column; align-items: flex-start;
   max-width: 94vw;
 }
