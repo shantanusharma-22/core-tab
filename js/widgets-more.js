@@ -4,6 +4,17 @@ import * as store from './store.js';
 import { openNotes, listNotes, titleOf, snippetOf, when, NOTES_LOGO } from './notes.js';
 import { fetchForecast, searchCities, currentPosition, iconSvg, iconColor, skyOf, describe, kindOf } from './weather.js';
 import { fmtTime as fmtClock } from './timefmt.js';
+import { createAmbientEngine } from './ambient.js';
+
+const hostOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
+const faviconUrl = (url) => {
+  try {
+    if (typeof chrome === 'undefined' || !chrome.runtime?.getURL) return '';
+    const u = new URL(chrome.runtime.getURL('/_favicon/'));
+    u.searchParams.set('pageUrl', url); u.searchParams.set('size', '32');
+    return u.toString();
+  } catch { return ''; }
+};
 
 // Notes widgets redraw when notes change (here or in another tab).
 const notesWidgets = new Set();
@@ -519,7 +530,7 @@ export const extraWidgets = {
         draw();
       }));
       // Check again once the font has loaded and whenever the widget changes size.
-      let fitMonth = () => {};
+      let fitMonth = () => { };
       document.fonts?.ready.then(() => fitMonth());
       new ResizeObserver(() => fitMonth()).observe(root);
       body.querySelector('.cal-gear').addEventListener('click', () => api.openSettings?.());
@@ -1026,5 +1037,1027 @@ export const extraWidgets = {
         },
       },
     ],
+  },
+
+  bookmarks: {
+    name: 'Bookmarks',
+    description: 'Quick access to your browser bookmarks, with folder browsing and instant search.',
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" d="M6.5 4.5h11a1 1 0 0 1 1 1v14l-6.5-4.2L5.5 19.5v-14a1 1 0 0 1 1-1z"/></svg>',
+    size: '2x4',
+    sizes: ['2x2', '2x4', '4x2', '4x4'],
+    create: () => ({ folderId: '', limit: 12, showSearch: true, newTab: false }),
+    mount(body, w, api) {
+      const d = w.data;
+      body.innerHTML = `
+        <div class="bm">
+          <div class="bm-head">
+            <button type="button" class="bm-back" hidden aria-label="Back to parent folder" title="Back">
+              <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M15 6l-6 6 6 6"/></svg>
+            </button>
+            <span class="bm-folder-name">Bookmarks</span>
+          </div>
+          <input type="search" class="bm-search" placeholder="Filter bookmarks…" aria-label="Filter bookmarks">
+          <div class="bm-list" role="list"></div>
+        </div>`;
+      const backBtn = body.querySelector('.bm-back');
+      const folderNameEl = body.querySelector('.bm-folder-name');
+      const searchEl = body.querySelector('.bm-search');
+      const listEl = body.querySelector('.bm-list');
+      searchEl.hidden = d.showSearch === false;
+
+      let tree = [];
+      let stack = []; // parent folder ids
+
+      const findNode = (nodes, id) => {
+        for (const n of nodes) {
+          if (n.id === id) return n;
+          if (n.children) {
+            const found = findNode(n.children, id);
+            if (found) return found;
+          }
+        }
+        return null;
+      };
+
+      const flatten = (nodes, out = []) => {
+        for (const n of nodes) {
+          if (n.url) out.push(n);
+          if (n.children) flatten(n.children, out);
+        }
+        return out;
+      };
+
+      const render = () => {
+        const q = searchEl.value.trim().toLowerCase();
+        const limit = Number(d.limit) || 12;
+        listEl.innerHTML = '';
+
+        if (!tree.length) {
+          const msg = document.createElement('div');
+          msg.className = 'bm-empty';
+          msg.textContent = 'No bookmarks found. Reload coretab in chrome://extensions if you just updated.';
+          listEl.append(msg);
+          return;
+        }
+
+        let items = [];
+        if (q) {
+          folderNameEl.textContent = 'Search results';
+          backBtn.hidden = true;
+          items = flatten(tree).filter((b) =>
+            (b.title || '').toLowerCase().includes(q) || (b.url || '').toLowerCase().includes(q)
+          );
+        } else {
+          const rootNode = d.folderId ? findNode(tree, d.folderId) : null;
+          if (rootNode && rootNode.children) {
+            folderNameEl.textContent = rootNode.title || 'Folder';
+            backBtn.hidden = false;
+            items = rootNode.children;
+          } else {
+            // Default: show Bookmarks Bar children if available, otherwise root folders
+            const top = tree[0]?.children || [];
+            const bar = top.find((n) => n.id === '1') || top[0];
+            folderNameEl.textContent = bar?.title || 'Bookmarks';
+            backBtn.hidden = true;
+            items = bar?.children || top;
+          }
+        }
+
+        const shown = items.slice(0, limit);
+        if (!shown.length) {
+          const empty = document.createElement('div');
+          empty.className = 'bm-empty';
+          empty.textContent = q ? 'No matching bookmarks.' : 'This folder is empty.';
+          listEl.append(empty);
+          return;
+        }
+
+        for (const n of shown) {
+          if (n.children && !n.url) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'bm-item bm-folder';
+            btn.setAttribute('role', 'listitem');
+            btn.innerHTML = '<span class="bm-ic bm-ic-dir"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg></span><span class="bm-title"></span><span class="bm-meta"></span>';
+            btn.querySelector('.bm-title').textContent = n.title || 'Folder';
+            btn.querySelector('.bm-meta').textContent = String(n.children.length);
+            btn.addEventListener('click', () => {
+              stack.push(d.folderId || '');
+              d.folderId = n.id;
+              api.save?.();
+              render();
+            });
+            listEl.append(btn);
+          } else if (n.url) {
+            const a = document.createElement('a');
+            a.className = 'bm-item';
+            a.setAttribute('role', 'listitem');
+            a.href = n.url;
+            if (d.newTab) { a.target = '_blank'; a.rel = 'noopener'; }
+            const ic = document.createElement('img');
+            ic.className = 'bm-ic';
+            ic.alt = '';
+            ic.loading = 'lazy';
+            ic.decoding = 'async';
+            ic.src = faviconUrl(n.url);
+            ic.onerror = () => { ic.hidden = true; };
+            const title = document.createElement('span');
+            title.className = 'bm-title';
+            title.textContent = n.title || hostOf(n.url) || n.url;
+            const meta = document.createElement('span');
+            meta.className = 'bm-meta';
+            meta.textContent = hostOf(n.url);
+            a.append(ic, title, meta);
+            listEl.append(a);
+          }
+        }
+      };
+
+      backBtn.addEventListener('click', () => {
+        if (stack.length) d.folderId = stack.pop();
+        else d.folderId = '';
+        api.save?.();
+        render();
+      });
+      searchEl.addEventListener('input', render);
+
+      if (typeof chrome !== 'undefined' && chrome.bookmarks?.getTree) {
+        chrome.bookmarks.getTree((nodes) => {
+          tree = nodes || [];
+          render();
+        });
+      } else {
+        render();
+      }
+    },
+    settings: (w) => [
+      { label: 'Show search', toggle: true, get: () => w.data.showSearch !== false, set: (v) => { w.data.showSearch = v; } },
+      { label: 'Open in', choice: [[false, 'Same tab'], [true, 'New tab']], get: () => !!w.data.newTab, set: (v) => { w.data.newTab = !!v; } },
+      { label: 'Max items', choice: [[6, '6'], [12, '12'], [20, '20'], [32, '32']], get: () => Number(w.data.limit) || 12, set: (v) => { w.data.limit = Number(v); } },
+    ],
+  },
+
+  habits: {
+    name: 'Habits',
+    description: 'Track daily habits with quiet 7-day dots and automatic streak counts.',
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M8.5 12.2l2.3 2.3 4.8-5"/></g></svg>',
+    size: '2x4',
+    sizes: ['2x2', '2x4', '4x2', '4x4'],
+    create: () => ({
+      items: [
+        { id: 'h1', name: 'Read', days: {} },
+        { id: 'h2', name: 'Walk', days: {} },
+        { id: 'h3', name: 'Hydrate', days: {} },
+      ],
+    }),
+    mount(body, w, api) {
+      const d = w.data;
+      if (!Array.isArray(d.items)) d.items = [];
+      const dayKey = (offset = 0) => {
+        const dt = new Date();
+        dt.setHours(12, 0, 0, 0);
+        dt.setDate(dt.getDate() + offset);
+        return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+      };
+      const streakOf = (days = {}) => {
+        let s = 0;
+        let offset = days[dayKey(0)] ? 0 : -1;
+        while (days[dayKey(offset)]) { s++; offset--; }
+        return s;
+      };
+
+      body.innerHTML = `
+        <div class="hb">
+          <div class="hb-list"></div>
+          <form class="hb-add" autocomplete="off">
+            <input type="text" maxlength="24" placeholder="+ Add habit" aria-label="Add habit">
+          </form>
+        </div>`;
+      const listEl = body.querySelector('.hb-list');
+      const form = body.querySelector('.hb-add');
+      const input = form.querySelector('input');
+
+      const render = () => {
+        listEl.innerHTML = '';
+        const today = dayKey(0);
+        for (const h of d.items) {
+          h.days = h.days || {};
+          const doneToday = !!h.days[today];
+          const streak = streakOf(h.days);
+          const row = document.createElement('div');
+          row.className = 'hb-row' + (doneToday ? ' done' : '');
+
+          const check = document.createElement('button');
+          check.type = 'button';
+          check.className = 'hb-check';
+          check.setAttribute('aria-pressed', String(doneToday));
+          check.setAttribute('aria-label', `Mark ${h.name} done today`);
+          check.innerHTML = doneToday ? '✓' : '';
+          check.addEventListener('click', () => {
+            if (h.days[today]) delete h.days[today];
+            else h.days[today] = true;
+            api.save?.();
+            render();
+          });
+
+          const name = document.createElement('span');
+          name.className = 'hb-name';
+          name.textContent = h.name;
+
+          const dots = document.createElement('span');
+          dots.className = 'hb-dots';
+          for (let i = -6; i <= 0; i++) {
+            const dot = document.createElement('i');
+            dot.className = h.days[dayKey(i)] ? 'on' : '';
+            dot.title = dayKey(i);
+            dots.append(dot);
+          }
+
+          const st = document.createElement('span');
+          st.className = 'hb-streak';
+          st.textContent = streak ? `${streak}d` : '';
+
+          const del = document.createElement('button');
+          del.type = 'button';
+          del.className = 'hb-del';
+          del.setAttribute('aria-label', `Remove ${h.name}`);
+          del.textContent = '×';
+          del.addEventListener('click', () => {
+            d.items = d.items.filter((x) => x.id !== h.id);
+            api.save?.();
+            render();
+          });
+
+          row.append(check, name, dots, st, del);
+          listEl.append(row);
+        }
+      };
+
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const val = input.value.trim();
+        if (!val) return;
+        d.items.push({ id: 'h_' + Math.random().toString(36).slice(2, 7), name: val, days: {} });
+        input.value = '';
+        api.save?.();
+        render();
+      });
+
+      render();
+    },
+  },
+
+  countdown: {
+    name: 'Countdown',
+    description: 'Count down the days until trips, launches, exams, or milestones.',
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="4" y="5.5" width="16" height="14" rx="2.5"/><path d="M8 3.5v4M16 3.5v4M4 10h16"/></g></svg>',
+    size: '2x2',
+    sizes: ['2x2', '4x2'],
+    create: () => ({
+      events: [],
+    }),
+    mount(body, w, api) {
+      const d = w.data;
+      if (!Array.isArray(d.events)) d.events = [];
+      const daysUntil = (iso) => {
+        const target = new Date(iso + 'T00:00:00');
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        return Math.round((target - today) / 86400000);
+      };
+
+      body.innerHTML = `
+        <div class="cd">
+          <div class="cd-main"></div>
+          <div class="cd-list"></div>
+          <form class="cd-form" hidden autocomplete="off">
+            <input type="text" class="cd-in-title" maxlength="30" placeholder="Event name" required>
+            <input type="date" class="cd-in-date" required>
+            <button type="submit">Add</button>
+          </form>
+          <button type="button" class="cd-toggle">+ Event</button>
+        </div>`;
+      const mainEl = body.querySelector('.cd-main');
+      const listEl = body.querySelector('.cd-list');
+      const form = body.querySelector('.cd-form');
+      const titleIn = body.querySelector('.cd-in-title');
+      const dateIn = body.querySelector('.cd-in-date');
+      const toggleBtn = body.querySelector('.cd-toggle');
+
+      const render = () => {
+        const sorted = [...d.events]
+          .map((e) => ({ ...e, days: daysUntil(e.date) }))
+          .sort((a, b) => a.days - b.days);
+        const upcoming = sorted.filter((e) => e.days >= 0);
+        const next = upcoming[0] || sorted[0];
+
+        if (!next) {
+          mainEl.innerHTML = '<div class="cd-empty">No events yet</div>';
+          listEl.innerHTML = '';
+          return;
+        }
+        const label = next.days === 0 ? 'Today' : next.days === 1 ? '1 day' : next.days > 1 ? `${next.days}` : `${Math.abs(next.days)}d ago`;
+        const sub = next.days > 1 ? `days until ${next.title}` : next.title;
+        mainEl.innerHTML = '<div class="cd-num"></div><div class="cd-sub"></div>';
+        mainEl.querySelector('.cd-num').textContent = label;
+        mainEl.querySelector('.cd-sub').textContent = sub;
+
+        listEl.innerHTML = '';
+        const rest = sorted.filter((e) => e.id !== next.id).slice(0, w.size === '4x2' ? 3 : 0);
+        for (const ev of rest) {
+          const row = document.createElement('div');
+          row.className = 'cd-row';
+          const n = document.createElement('span');
+          n.className = 'cd-row-name';
+          n.textContent = ev.title;
+          const dt = document.createElement('span');
+          dt.className = 'cd-row-days';
+          dt.textContent = ev.days === 0 ? 'today' : ev.days > 0 ? `${ev.days}d` : `${Math.abs(ev.days)}d ago`;
+          const del = document.createElement('button');
+          del.type = 'button';
+          del.className = 'cd-del';
+          del.textContent = '×';
+          del.addEventListener('click', () => {
+            d.events = d.events.filter((x) => x.id !== ev.id);
+            api.save?.();
+            render();
+          });
+          row.append(n, dt, del);
+          listEl.append(row);
+        }
+      };
+
+      toggleBtn.addEventListener('click', () => {
+        form.hidden = !form.hidden;
+        if (!form.hidden) titleIn.focus();
+      });
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = titleIn.value.trim();
+        const date = dateIn.value;
+        if (!title || !date) return;
+        d.events.push({ id: 'ev_' + Math.random().toString(36).slice(2, 7), title, date });
+        titleIn.value = '';
+        dateIn.value = '';
+        form.hidden = true;
+        api.save?.();
+        render();
+      });
+
+      render();
+    },
+    settings: (w) => [
+      {
+        label: 'Clear all events',
+        hint: `${(w.data.events || []).length} saved`,
+        choice: [['clear', 'Clear']],
+        get: () => '',
+        set: () => { w.data.events = []; },
+      },
+    ],
+  },
+
+  reading: {
+    name: 'Reading list',
+    description: 'A quiet inbox for links and articles to read later.',
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" d="M5 4.5h6a2 2 0 0 1 2 2v13a1.5 1.5 0 0 0-1.5-1.5H5zM19 4.5h-4a2 2 0 0 0-2 2v13a1.5 1.5 0 0 1 1.5-1.5H19z"/></svg>',
+    size: '2x4',
+    sizes: ['2x4', '4x2', '4x4'],
+    create: () => ({ items: [], newTab: true }),
+    mount(body, w, api) {
+      const d = w.data;
+      if (!Array.isArray(d.items)) d.items = [];
+
+      const normalizeUrl = (raw) => {
+        const s = raw.trim();
+        if (!s) return null;
+        const u = /^https?:\/\//i.test(s) ? s : `https://${s}`;
+        try { return new URL(u).href; } catch { return null; }
+      };
+
+      body.innerHTML = `
+        <div class="rl">
+          <form class="rl-add" autocomplete="off">
+            <input type="text" inputmode="url" placeholder="+ Paste link to read later" aria-label="Add link to reading list">
+          </form>
+          <div class="rl-list" role="list"></div>
+        </div>`;
+      const form = body.querySelector('.rl-add');
+      const input = form.querySelector('input');
+      const listEl = body.querySelector('.rl-list');
+
+      const render = () => {
+        listEl.innerHTML = '';
+        if (!d.items.length) {
+          const empty = document.createElement('div');
+          empty.className = 'rl-empty';
+          empty.textContent = 'Nothing saved yet. Paste a link above.';
+          listEl.append(empty);
+          return;
+        }
+        for (const it of d.items) {
+          const row = document.createElement('div');
+          row.className = 'rl-row';
+          row.setAttribute('role', 'listitem');
+
+          const a = document.createElement('a');
+          a.className = 'rl-link';
+          a.href = it.url;
+          if (d.newTab !== false) { a.target = '_blank'; a.rel = 'noopener'; }
+          const t = document.createElement('span');
+          t.className = 'rl-title';
+          t.textContent = it.title || hostOf(it.url);
+          const h = document.createElement('span');
+          h.className = 'rl-host';
+          h.textContent = hostOf(it.url);
+          a.append(t, h);
+
+          const done = document.createElement('button');
+          done.type = 'button';
+          done.className = 'rl-done';
+          done.title = 'Mark read & remove';
+          done.setAttribute('aria-label', 'Mark read and remove');
+          done.textContent = '✓';
+          done.addEventListener('click', () => {
+            d.items = d.items.filter((x) => x.id !== it.id);
+            api.save?.();
+            render();
+          });
+
+          row.append(a, done);
+          listEl.append(row);
+        }
+      };
+
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const url = normalizeUrl(input.value);
+        if (!url) return;
+        d.items.unshift({ id: 'r_' + Math.random().toString(36).slice(2, 7), url, title: hostOf(url), at: Date.now() });
+        input.value = '';
+        api.save?.();
+        render();
+      });
+
+      render();
+    },
+    settings: (w) => [
+      { label: 'Open in', choice: [[false, 'Same tab'], [true, 'New tab']], get: () => w.data.newTab !== false, set: (v) => { w.data.newTab = !!v; } },
+    ],
+  },
+
+  quote: {
+    name: 'Daily quote',
+    description: 'A quiet offline quote or affirmation, plus your own custom lines.',
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" d="M7 11h3v6H4v-5a6 6 0 0 1 5-6M17 11h3v6h-6v-5a6 6 0 0 1 5-6"/></svg>',
+    size: '4x2',
+    sizes: ['2x2', '4x2'],
+    create: () => ({ custom: [], offset: 0 }),
+    mount(body, w, api) {
+      const d = w.data;
+      if (!Array.isArray(d.custom)) d.custom = [];
+      const builtIn = [
+        ['Simplicity is about subtracting the obvious and adding the meaningful.', 'John Maeda'],
+        ['Almost everything will work again if you unplug it for a few minutes, including you.', 'Anne Lamott'],
+        ['Do less, better.', 'Dieter Rams'],
+        ['Stillness is where clarity begins.', ''],
+        ['Protect your attention like your most valuable resource.', ''],
+        ['Slow down enough to notice the day you are actually in.', ''],
+        ['Small consistent steps outlast bursts of intensity.', ''],
+        ['Nothing is urgent enough to steal your peace for long.', ''],
+        ['Make room for quiet before the noise starts.', ''],
+        ['What you repeat quietly shapes who you become.', ''],
+      ];
+      const pool = () => [
+        ...d.custom.map((q) => (typeof q === 'string' ? [q, ''] : q)),
+        ...builtIn,
+      ];
+      const dayIdx = () => Math.floor(Date.now() / 86400000);
+
+      body.innerHTML = `
+        <div class="qt">
+          <blockquote class="qt-text"></blockquote>
+          <div class="qt-foot">
+            <span class="qt-author"></span>
+            <button type="button" class="qt-next" title="Next quote" aria-label="Next quote">↻</button>
+          </div>
+          <form class="qt-add" hidden autocomplete="off">
+            <input type="text" maxlength="140" placeholder="Add your own quote…" aria-label="Custom quote">
+          </form>
+        </div>`;
+      const textEl = body.querySelector('.qt-text');
+      const authorEl = body.querySelector('.qt-author');
+      const nextBtn = body.querySelector('.qt-next');
+      const form = body.querySelector('.qt-add');
+      const input = form.querySelector('input');
+
+      const render = () => {
+        const list = pool();
+        const i = (dayIdx() + (Number(d.offset) || 0)) % list.length;
+        const [text, author] = list[(i + list.length) % list.length];
+        textEl.textContent = `“${text}”`;
+        authorEl.textContent = author || '';
+        authorEl.hidden = !author;
+      };
+
+      nextBtn.addEventListener('click', () => {
+        d.offset = (Number(d.offset) || 0) + 1;
+        api.save?.();
+        render();
+      });
+      textEl.addEventListener('click', () => {
+        form.hidden = !form.hidden;
+        if (!form.hidden) input.focus();
+      });
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const v = input.value.trim();
+        if (!v) return;
+        d.custom.unshift(v);
+        d.offset = -dayIdx();
+        input.value = '';
+        form.hidden = true;
+        api.save?.();
+        render();
+      });
+
+      render();
+    },
+    settings: (w) => [
+      {
+        label: 'Custom quotes',
+        hint: `${(w.data.custom || []).length} saved (click a quote to add one)`,
+        choice: [['clear', 'Clear custom']],
+        get: () => '',
+        set: () => { w.data.custom = []; },
+      },
+    ],
+  },
+
+  ambient: {
+    name: 'Ambient sound',
+    description: 'Compact local Web Audio mixer for Rain, Warm noise, or Wind.',
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 10v4M9 7v10M13 4v16M17 8v8M21 10v4"/></g></svg>',
+    size: '2x2',
+    sizes: ['2x2', '4x2'],
+    create: () => ({ vol: 35 }),
+    mount(body, w, api) {
+      const d = w.data;
+      const engine = createAmbientEngine();
+      body.innerHTML = `
+        <div class="am">
+          <div class="am-grid">
+            <button type="button" class="am-btn" data-sound="rain" aria-pressed="false">Rain</button>
+            <button type="button" class="am-btn" data-sound="brown" aria-pressed="false">Warm</button>
+            <button type="button" class="am-btn" data-sound="wind" aria-pressed="false">Wind</button>
+            <button type="button" class="am-btn" data-sound="off" aria-pressed="true">Off</button>
+          </div>
+          <input type="range" class="am-vol" min="0" max="100" value="${Number(d.vol ?? 35)}" aria-label="Volume">
+        </div>`;
+
+      const setUi = (k) => body.querySelectorAll('.am-btn').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sound === k)));
+      body.querySelector('.am-grid').addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-sound]');
+        if (!b) return;
+        const next = b.dataset.sound === engine.current() ? 'off' : b.dataset.sound;
+        engine.start(next, d.vol ?? 35);
+        setUi(next);
+      });
+      body.querySelector('.am-vol').addEventListener('input', (e) => {
+        d.vol = Number(e.target.value);
+        api.save?.();
+        engine.setVolume(d.vol);
+      });
+
+      return () => engine.stop();
+    },
+  },
+
+  calc: {
+    name: 'Calculator',
+    description: 'Quiet inline math and unit conversions (e.g. 12% of 450, 5 km to mi, 98 F to C).',
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="4.5" y="3.5" width="15" height="17" rx="2.5"/><path d="M8 7.5h8M8 12h2M14 12h2M8 16h2M14 16h2"/></g></svg>',
+    size: '2x2',
+    sizes: ['2x2', '4x2'],
+    create: () => ({ last: '' }),
+    mount(body, w, api) {
+      // Safe recursive-descent arithmetic evaluator (no eval / new Function — MV3 CSP friendly).
+      const evalMath = (expr) => {
+        const tokens = expr.replace(/\s+/g, '').match(/(\d+(?:\.\d+)?|[+\-*/^()])/g);
+        if (!tokens || tokens.join('') !== expr.replace(/\s+/g, '')) return null;
+        let i = 0;
+        const parseExpr = () => {
+          let v = parseTerm();
+          while (tokens[i] === '+' || tokens[i] === '-') {
+            const op = tokens[i++];
+            const r = parseTerm();
+            v = op === '+' ? v + r : v - r;
+          }
+          return v;
+        };
+        const parseTerm = () => {
+          let v = parsePow();
+          while (tokens[i] === '*' || tokens[i] === '/') {
+            const op = tokens[i++];
+            const r = parsePow();
+            v = op === '*' ? v * r : v / r;
+          }
+          return v;
+        };
+        const parsePow = () => {
+          let v = parseAtom();
+          if (tokens[i] === '^') { i++; v = Math.pow(v, parsePow()); }
+          return v;
+        };
+        const parseAtom = () => {
+          if (tokens[i] === '-') { i++; return -parseAtom(); }
+          if (tokens[i] === '+') { i++; return parseAtom(); }
+          if (tokens[i] === '(') { i++; const v = parseExpr(); if (tokens[i] === ')') i++; return v; }
+          const n = parseFloat(tokens[i++]);
+          return Number.isFinite(n) ? n : NaN;
+        };
+        const out = parseExpr();
+        return i === tokens.length && Number.isFinite(out) ? out : null;
+      };
+
+      const UNITS = {
+        km: { g: 'len', f: 1000 }, m: { g: 'len', f: 1 }, cm: { g: 'len', f: 0.01 }, mm: { g: 'len', f: 0.001 },
+        mi: { g: 'len', f: 1609.344 }, yd: { g: 'len', f: 0.9144 }, ft: { g: 'len', f: 0.3048 }, in: { g: 'len', f: 0.0254 },
+        kg: { g: 'wt', f: 1 }, g: { g: 'wt', f: 0.001 }, lb: { g: 'wt', f: 0.45359237 }, oz: { g: 'wt', f: 0.02834952 },
+        l: { g: 'vol', f: 1 }, ml: { g: 'vol', f: 0.001 }, gal: { g: 'vol', f: 3.78541 },
+      };
+
+      const fmt = (n) => Number(n.toFixed(4)).toString();
+
+      const compute = (raw) => {
+        const s = raw.trim();
+        if (!s) return '';
+        // Percentage: "12% of 450"
+        const pct = s.match(/^(-?\d+(?:\.\d+)?)\s*%\s+of\s+(-?\d+(?:\.\d+)?)$/i);
+        if (pct) return fmt((parseFloat(pct[1]) / 100) * parseFloat(pct[2]));
+        // Temperature: "98 F to C"
+        const temp = s.match(/^(-?\d+(?:\.\d+)?)\s*°?\s*([cfk])\s+(?:to|in)\s+°?\s*([cfk])$/i);
+        if (temp) {
+          const val = parseFloat(temp[1]), from = temp[2].toLowerCase(), to = temp[3].toLowerCase();
+          const c = from === 'c' ? val : from === 'f' ? (val - 32) * 5 / 9 : val - 273.15;
+          const out = to === 'c' ? c : to === 'f' ? c * 9 / 5 + 32 : c + 273.15;
+          return `${fmt(out)} °${to.toUpperCase()}`;
+        }
+        // Unit conversion: "5 km to mi"
+        const conv = s.match(/^(-?\d+(?:\.\d+)?)\s*([a-z]+)\s+(?:to|in)\s+([a-z]+)$/i);
+        if (conv) {
+          const val = parseFloat(conv[1]), u1 = UNITS[conv[2].toLowerCase()], u2 = UNITS[conv[3].toLowerCase()];
+          if (u1 && u2 && u1.g === u2.g) return `${fmt((val * u1.f) / u2.f)} ${conv[3].toLowerCase()}`;
+        }
+        const m = evalMath(s);
+        return m === null ? '…' : fmt(m);
+      };
+
+      body.innerHTML = `
+        <div class="cl">
+          <input type="text" class="cl-in" placeholder="12% of 450 · 5 km to mi" aria-label="Calculator input" spellcheck="false">
+          <div class="cl-out" aria-live="polite">—</div>
+        </div>`;
+      const input = body.querySelector('.cl-in');
+      const out = body.querySelector('.cl-out');
+      input.value = w.data.last || '';
+      const update = () => {
+        const res = compute(input.value);
+        out.textContent = res || '—';
+        w.data.last = input.value;
+        api.save?.();
+      };
+      input.addEventListener('input', update);
+      if (input.value) out.textContent = compute(input.value) || '—';
+    },
+  },
+
+  recenttabs: {
+    name: 'Recently closed',
+    description: 'Reopen tabs you recently closed without cluttering the dock.',
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.3-5.6L4 8.5"/><path d="M4 4v4.5h4.5"/><path d="M12 8v4l2.5 1.8"/></g></svg>',
+    size: '2x4',
+    sizes: ['2x4', '4x2', '4x4'],
+    create: () => ({ limit: 8 }),
+    mount(body, w) {
+      const limit = Number(w.data.limit) || 8;
+      body.innerHTML = '<div class="rt-list" role="list"></div>';
+      const listEl = body.querySelector('.rt-list');
+
+      const render = (items = []) => {
+        listEl.innerHTML = '';
+        const shown = items.slice(0, limit);
+        if (!shown.length) {
+          const empty = document.createElement('div');
+          empty.className = 'rt-empty';
+          empty.textContent = 'No recently closed tabs yet.';
+          listEl.append(empty);
+          return;
+        }
+        for (const it of shown) {
+          const a = document.createElement('a');
+          a.className = 'rt-item';
+          a.setAttribute('role', 'listitem');
+          a.href = it.url;
+          const t = document.createElement('span');
+          t.className = 'rt-title';
+          t.textContent = it.title || hostOf(it.url) || it.url;
+          const h = document.createElement('span');
+          h.className = 'rt-host';
+          h.textContent = hostOf(it.url);
+          a.append(t, h);
+          listEl.append(a);
+        }
+      };
+
+      if (typeof chrome !== 'undefined' && chrome.storage?.local?.get) {
+        chrome.storage.local.get('recentlyClosed').then((r) => render(r.recentlyClosed || []));
+        const onCh = (changes) => {
+          if (changes.recentlyClosed) render(changes.recentlyClosed.newValue || []);
+        };
+        chrome.storage.onChanged?.addListener?.(onCh);
+        return () => chrome.storage.onChanged?.removeListener?.(onCh);
+      } else {
+        render([]);
+      }
+    },
+    settings: (w) => [
+      { label: 'Max items', choice: [[5, '5'], [8, '8'], [12, '12'], [20, '20']], get: () => Number(w.data.limit) || 8, set: (v) => { w.data.limit = Number(v); } },
+    ],
+  },
+
+  breathing: {
+    name: 'Breathing',
+    description: 'A quiet guided breathing ring (4-4-4-4 box or 4-7-8 calm rhythm).',
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8" opacity=".45"/><circle cx="12" cy="12" r="4"/></g></svg>',
+    size: '2x2',
+    sizes: ['2x2', '4x2'],
+    create: () => ({ mode: 'box' }),
+    mount(body, w) {
+      const PATTERNS = {
+        box: [['Inhale', 4, 1.35], ['Hold', 4, 1.35], ['Exhale', 4, 0.72], ['Hold', 4, 0.72]],
+        calm: [['Inhale', 4, 1.35], ['Hold', 7, 1.35], ['Exhale', 8, 0.72]],
+      };
+      body.innerHTML = `
+        <div class="br">
+          <div class="br-ring-wrap"><div class="br-ring"></div><span class="br-label">Tap to start</span></div>
+        </div>`;
+      const wrap = body.querySelector('.br-ring-wrap');
+      const ring = body.querySelector('.br-ring');
+      const label = body.querySelector('.br-label');
+      let running = false, timer = null, step = 0;
+
+      const runStep = () => {
+        if (!running) return;
+        const seq = PATTERNS[w.data.mode === 'calm' ? 'calm' : 'box'];
+        const [text, sec, scale] = seq[step % seq.length];
+        label.textContent = text;
+        ring.style.transition = `transform ${sec}s ease-in-out`;
+        ring.style.transform = `scale(${scale})`;
+        step++;
+        timer = setTimeout(runStep, sec * 1000);
+      };
+
+      const stop = () => {
+        running = false;
+        clearTimeout(timer);
+        ring.style.transition = 'transform .5s ease';
+        ring.style.transform = 'scale(1)';
+        label.textContent = 'Tap to start';
+      };
+
+      wrap.addEventListener('click', () => {
+        if (running) stop();
+        else { running = true; step = 0; runStep(); }
+      });
+      return () => stop();
+    },
+    settings: (w) => [
+      { label: 'Rhythm', choice: [['box', '4-4-4-4 Box'], ['calm', '4-7-8 Calm']], get: () => w.data.mode || 'box', set: (v) => { w.data.mode = v; } },
+    ],
+  },
+
+  scratchpad: {
+    name: 'Scratchpad',
+    description: 'Zero-chrome plain text pad for quick thoughts, snippets, or numbers.',
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" d="M5 4.5h14v11l-4 4H5z"/><path fill="none" stroke="currentColor" stroke-width="1.9" d="M15 19.5v-4h4"/></svg>',
+    size: '2x2',
+    sizes: ['2x2', '2x4', '4x2', '4x4'],
+    create: () => ({ text: '' }),
+    mount(body, w, api) {
+      body.innerHTML = '<textarea class="sp-pad" placeholder="Write anything…" aria-label="Scratchpad"></textarea>';
+      const ta = body.querySelector('textarea');
+      ta.value = w.data.text || '';
+      let t;
+      ta.addEventListener('input', () => {
+        w.data.text = ta.value;
+        clearTimeout(t);
+        t = setTimeout(() => api.save?.(), 250);
+      });
+    },
+  },
+
+  progress: {
+    name: 'Time progress',
+    description: 'Minimal bars showing how much of the day, month, and year have passed.',
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 7h16M4 12h11M4 17h7"/></g></svg>',
+    size: '2x2',
+    sizes: ['2x2', '4x2'],
+    create: () => ({}),
+    mount(body) {
+      const render = () => {
+        const now = new Date();
+        const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const dayPct = Math.round(((now - dayStart) / 86400000) * 100);
+        const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+        const monthPct = Math.round(((now.getDate() - 1 + dayPct / 100) / daysInMonth) * 100);
+        const yrStart = new Date(now.getFullYear(), 0, 1);
+        const yrEnd = new Date(now.getFullYear() + 1, 0, 1);
+        const dayOfYear = Math.floor((now - yrStart) / 86400000) + 1;
+        const yrPct = Math.round(((now - yrStart) / (yrEnd - yrStart)) * 100);
+
+        const rows = [
+          ['Day', `${dayPct}%`, dayPct],
+          ['Month', `${monthPct}%`, monthPct],
+          [`Day ${dayOfYear}`, `${yrPct}%`, yrPct],
+        ];
+        body.innerHTML = `<div class="pg">${rows.map(([l, p, v]) => `
+          <div class="pg-row">
+            <div class="pg-meta"><span>${l}</span><span>${p}</span></div>
+            <div class="pg-track"><div class="pg-fill" style="width:${v}%"></div></div>
+          </div>`).join('')}</div>`;
+      };
+      render();
+      const iv = setInterval(() => { if (!document.hidden) render(); }, 60000);
+      return () => clearInterval(iv);
+    },
+  },
+
+  topsites: {
+    name: 'Top sites',
+    description: 'Your most visited sites automatically, with local favicons.',
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.8-4.2 4.1 1 5.8-5.3-2.8-5.3 2.8 1-5.8-4.2-4.1 5.9-.8z"/></g></svg>',
+    size: '2x4',
+    sizes: ['2x4', '4x2', '4x4'],
+    create: () => ({ limit: 8, newTab: false }),
+    mount(body, w) {
+      const limit = Number(w.data.limit) || 8;
+      body.innerHTML = '<div class="ts-list" role="list"></div>';
+      const listEl = body.querySelector('.ts-list');
+
+      const render = (sites = []) => {
+        listEl.innerHTML = '';
+        const shown = sites.slice(0, limit);
+        if (!shown.length) {
+          const empty = document.createElement('div');
+          empty.className = 'bm-empty';
+          empty.textContent = 'No top sites available yet. Reload coretab in chrome://extensions if you just updated.';
+          listEl.append(empty);
+          return;
+        }
+        for (const s of shown) {
+          const a = document.createElement('a');
+          a.className = 'bm-item';
+          a.setAttribute('role', 'listitem');
+          a.href = s.url;
+          if (w.data.newTab) { a.target = '_blank'; a.rel = 'noopener'; }
+          const ic = document.createElement('img');
+          ic.className = 'bm-ic';
+          ic.alt = '';
+          ic.loading = 'lazy';
+          ic.decoding = 'async';
+          ic.src = faviconUrl(s.url);
+          ic.onerror = () => { ic.hidden = true; };
+          const title = document.createElement('span');
+          title.className = 'bm-title';
+          title.textContent = s.title || hostOf(s.url) || s.url;
+          a.append(ic, title);
+          listEl.append(a);
+        }
+      };
+
+      if (typeof chrome !== 'undefined' && chrome.topSites?.get) {
+        chrome.topSites.get((sites) => render(sites || []));
+      } else {
+        render([]);
+      }
+    },
+    settings: (w) => [
+      { label: 'Open in', choice: [[false, 'Same tab'], [true, 'New tab']], get: () => !!w.data.newTab, set: (v) => { w.data.newTab = !!v; } },
+      { label: 'Max items', choice: [[5, '5'], [8, '8'], [12, '12']], get: () => Number(w.data.limit) || 8, set: (v) => { w.data.limit = Number(v); } },
+    ],
+  },
+
+  status: {
+    name: 'Device status',
+    description: 'Quiet battery level, charging state, and network indicator.',
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 10.5v3M6.5 10.5h7"/></g></svg>',
+    size: '2x2',
+    sizes: ['2x2'],
+    create: () => ({}),
+    mount(body) {
+      body.innerHTML = `
+        <div class="st-w">
+          <div class="st-batt">—</div>
+          <div class="st-sub">Checking…</div>
+          <div class="st-net"><i class="st-dot"></i><span></span></div>
+        </div>`;
+      const battEl = body.querySelector('.st-batt');
+      const subEl = body.querySelector('.st-sub');
+      const netDot = body.querySelector('.st-dot');
+      const netTxt = body.querySelector('.st-net span');
+
+      const paintNet = () => {
+        const on = navigator.onLine;
+        netDot.classList.toggle('off', !on);
+        netTxt.textContent = on ? 'Online' : 'Offline';
+      };
+      paintNet();
+      addEventListener('online', paintNet);
+      addEventListener('offline', paintNet);
+
+      let battObj = null;
+      const paintBatt = () => {
+        if (!battObj) return;
+        const pct = Math.round(battObj.level * 100);
+        battEl.textContent = `${pct}%`;
+        subEl.textContent = battObj.charging ? 'Charging' : 'On battery';
+      };
+      if (navigator.getBattery) {
+        navigator.getBattery().then((b) => {
+          battObj = b;
+          paintBatt();
+          b.addEventListener('levelchange', paintBatt);
+          b.addEventListener('chargingchange', paintBatt);
+        }).catch(() => { subEl.textContent = 'Battery unavailable'; });
+      } else {
+        subEl.textContent = 'AC / Unavailable';
+      }
+
+      return () => {
+        removeEventListener('online', paintNet);
+        removeEventListener('offline', paintNet);
+        if (battObj) {
+          battObj.removeEventListener('levelchange', paintBatt);
+          battObj.removeEventListener('chargingchange', paintBatt);
+        }
+      };
+    },
+  },
+
+  eyedropper: {
+    name: 'Color picker',
+    description: 'Sample any color on screen with the native EyeDropper and copy its hex.',
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 5l5 5M6 18l-2 2 2-2 9-9 3 3-9 9z"/></g></svg>',
+    size: '2x2',
+    sizes: ['2x2', '4x2'],
+    create: () => ({ swatches: [] }),
+    mount(body, w, api) {
+      const d = w.data;
+      if (!Array.isArray(d.swatches)) d.swatches = [];
+      body.innerHTML = `
+        <div class="ed">
+          <button type="button" class="ed-pick">Pick color</button>
+          <div class="ed-hex">—</div>
+          <div class="ed-swatches"></div>
+        </div>`;
+      const btn = body.querySelector('.ed-pick');
+      const hexEl = body.querySelector('.ed-hex');
+      const swEl = body.querySelector('.ed-swatches');
+
+      const copy = (hex) => {
+        navigator.clipboard?.writeText?.(hex).catch(() => { });
+        hexEl.textContent = `${hex} · copied`;
+        setTimeout(() => { hexEl.textContent = hex; }, 1200);
+      };
+
+      const render = () => {
+        hexEl.textContent = d.swatches[0] || '—';
+        swEl.replaceChildren(...d.swatches.slice(0, 6).map((hex) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'ed-sw';
+          b.style.background = hex;
+          b.title = `Copy ${hex}`;
+          b.setAttribute('aria-label', `Copy ${hex}`);
+          b.addEventListener('click', () => copy(hex));
+          return b;
+        }));
+      };
+
+      btn.addEventListener('click', async () => {
+        if (!window.EyeDropper) { hexEl.textContent = 'Unsupported browser'; return; }
+        try {
+          const res = await new window.EyeDropper().open();
+          const hex = res.sRGBHex.toLowerCase();
+          d.swatches = [hex, ...d.swatches.filter((c) => c !== hex)].slice(0, 6);
+          api.save?.();
+          render();
+          copy(hex);
+        } catch { }
+      });
+
+      render();
+    },
   },
 };

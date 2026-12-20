@@ -46,12 +46,14 @@ A few ideas guide every decision:
 ## Features
 
 **The home screen**
-- A large clock that sits behind hills, trees and mountains, with a date above it
+- A large clock that sits behind hills, trees and mountains, with a date above it and optional quiet greeting (`Good morning` / `Good evening` + optional name)
 - Four built-in wallpapers (Dusk, Glen, Mist and Mountains), each with its own clock position and fade
-- Clock colours picked from your wallpaper, plus Default, Dark and a colour picker of your own
-- Clock size, weight, fade and position, wallpaper blur, small clock in the top bar, 12/24-hour time
+- Wallpaper auto-rotation (Off, New tab, Hourly or Daily) that preserves each wallpaper’s saved clock position, plus `Alt` + `W` to cycle immediately
+- Clock font presets (`Oswald`, `Clean`, `Serif`, `Mono`), colours picked from your wallpaper, plus Default, Dark and a colour picker of your own
+- Clock size, weight, fade, position, optional seconds, subtle breathing fade, wallpaper blur, live weather atmosphere tint, small clock in the top bar, 12/24-hour time
 - Text turns dark automatically on light wallpapers so it stays readable
-- Night mode that dims everything for late evenings
+- Night mode (manual or auto 21:00–06:00) that dims everything for late evenings
+- Ambient Focus mode (`Alt` + `F`) with local Web Audio **Rain**, **Warm noise** and **Wind** (zero audio downloads)
 
 **3D Wallpaper Engine**
 - Turn any photo into a wallpaper with the clock behind the subject
@@ -60,16 +62,21 @@ A few ideas guide every decision:
 
 **Apps and search**
 - A dock of your own apps: paste a link and the name and icon are found for you
+- Expanded Popular apps catalog (26 Chill + 49 Work picks across streaming, social, AI, developer, and productivity tools) using real official company logos via the icon pipeline
 - Bar or Drawer style, drag to reorder, keyboard navigation
-- One search box for your apps and the web, with Google, Claude, ChatGPT, Perplexity and more
+- One search box for your apps, open tabs and the web, with Google, Claude, ChatGPT, Perplexity and more
+- Quick switcher (`⌘/Ctrl` + `K`) to search apps, jump to open tabs, or run quick actions
 - Start typing anywhere on the page to search
 
 **Modes**
 - Chill and Work (and more), each with its own apps, wallpaper and clock
+- Time-of-day auto-switching (custom Work & Chill hours) with smart manual override
 - Optional fully separate setups per mode
 
 **Widgets**
-- To-do, Notes, Sticky note, Pomodoro, World clock, Weather, Calendar, Events, App folder
+- To-do, Notes, Sticky note, Scratchpad, Pomodoro, Breathing, World clock, Weather, Calendar, Events, App folder
+- Bookmarks, Top sites, Recently closed tabs, Reading list
+- Habits / streak tracker, Countdown, Time progress, Daily quote, Ambient sound, Calculator, Device status, Color picker
 - Gmail accounts: every Gmail account signed in on your browser, one click to each inbox
 - App folders that grow with your apps, or stay a compact square with the rest one click away
 - GitHub contributions, GitLab, Jira and Pinterest
@@ -77,9 +84,15 @@ A few ideas guide every decision:
 
 **Notes**
 - A built-in notes app that opens over the page, with starred notes pinned to the top
+- Tags with sidebar filter chips, safe plain-JS Markdown preview, and one-click `.md` export
+
+**Backup & Themes**
+- Export/import settings and apps, or an optional full backup including custom wallpapers
+- Shareable single-file theme bundles (wallpaper + clock position, font, weight, size, fade and colour)
+- Sign-in tokens and secret calendar links stay on this computer and are excluded from backups
 
 **Keep watching**
-- Pick up where you left off on Prime Video, Netflix and JioHotstar
+- Pick up where you left off on Prime Video, Netflix, JioHotstar, YouTube and Disney+
 - Only what you watch in this browser, saved only on this computer
 
 ## Install in Chrome
@@ -133,6 +146,9 @@ Click **Remove** on coretab's card in `chrome://extensions`. This also deletes e
 | `←` `→` | Move between apps in the dock |
 | `↑` | Open the app drawer (Drawer style) |
 | `Esc` | Close the drawer, a menu or Notes |
+| `Alt` + `F` | Toggle ambient Focus mode |
+| `Alt` + `W` | Cycle to the next wallpaper |
+| `⌘/Ctrl` + `K` | Quick switcher (apps, open tabs, actions) |
 | `⌘/Ctrl` + `N` | New note (in Notes) |
 | `⌘/Ctrl` + `D` | Star the note (in Notes) |
 
@@ -141,7 +157,7 @@ Click **Remove** on coretab's card in `chrome://extensions`. This also deletes e
 coretab has no backend. It doesn't collect analytics, doesn't use cookies and doesn't send your data anywhere.
 
 - **Settings, apps, notes, widgets and wallpapers** are stored in your browser (`chrome.storage` and IndexedDB).
-- **Keep watching** reads only the title, episode, poster and progress from the video player on Prime Video, Netflix and JioHotstar, and saves them on this computer. Turning it off deletes what was saved.
+- **Keep watching** reads only the title, episode, poster and progress from the video player on Prime Video, Netflix, JioHotstar, YouTube and Disney+, and saves them on this computer. Turning it off deletes what was saved.
 - **Gmail accounts** reads Gmail's own inbox feed (`mail.google.com/mail/u/0/feed/atom`, `/u/1`, …) with your browser's existing Gmail sign-in, to learn which email is at each number. Nothing else is used, and the list is kept on this computer and left out of backups.
 - **Update check:** once a day coretab asks GitHub (`api.github.com`) for the latest release, to tell you when a new version is out. It sends nothing about you, and you can turn it off in **Settings → About**.
 - **Network requests** are made only for what you use: app icons (from the sites themselves, the App Store, or Brandfetch if you add a key), weather from [Open-Meteo](https://open-meteo.com/), the depth model from Hugging Face when you choose to download it, and the services you connect in widgets (Google Calendar, GitHub, GitLab, Jira, Pinterest). Tokens for those stay on this computer and are left out of backups.
@@ -153,7 +169,9 @@ coretab has no backend. It doesn't collect analytics, doesn't use cookies and do
 | `storage`, `unlimitedStorage` | Save your settings, notes and wallpapers locally |
 | `favicon` | Show site icons for your apps |
 | `geolocation` | Local weather, only if you allow it (you can type a city instead) |
-| `identity` | Sign in to Pinterest for the Pinterest widget |
+| `tabs` | Track recently closed tabs and jump to open tabs in search |
+| `bookmarks` | Show and search your browser bookmarks in the Bookmarks widget |
+| `topSites` | Show your most visited sites in the Top sites widget |
 | Access to all sites | Find app icons from any site you add, and read watch progress on streaming sites |
 
 ## Project structure
@@ -195,6 +213,7 @@ A few things that keep the project feeling like itself:
 - **Keep it private.** No tracking, no accounts, no sending data to servers unless the user connects a service themselves.
 - **Keep it light.** Plain JavaScript modules, no frameworks, no build tools.
 - **Respect reduced motion.** Animations should be skipped when the system asks for less motion.
+- **Cross-browser friendly.** `js/browser-compat.js` provides a lightweight `browser` / `chrome` API shim for future Firefox/Safari support.
 
 Not sure where to start? Open an [issue](https://github.com/shantanusharma-22/core-tab/issues) to report a bug, suggest a feature, or ask a question.
 

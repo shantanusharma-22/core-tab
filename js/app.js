@@ -16,6 +16,7 @@ import { loadGoogleAccounts } from './google-widget.js';
 import { checkForUpdate, dismissUpdate, currentVersion, REPO } from './updates.js';
 import { canUpdateInPlace, installUpdate, forgetFolder, folderName, JUST_UPDATED } from './updater.js';
 import { pictureColors, clockFillFor, swatchBg, BASE_SWATCHES } from './palette.js';
+import { createAmbientEngine } from './ambient.js';
 
 // Built-in Notes app: a tile like any other, opening the notes overlay (newtab.html#notes).
 const NOTES_URL = new URL('newtab.html#notes', location.href).href;
@@ -55,10 +56,22 @@ const DEFAULT_SETTINGS = {
   weatherLoc: null,        // null = not set yet, { auto: true } = my location, else a city { name, lat, lon }
   clockScale: 100,     // % of the default clock size
   clockWeight: 400,    // 200–700 (variable font)
+  clockFont: 'oswald', // 'oswald' | 'inter' | 'serif' | 'mono'
   clockColor: 'default', // 'default' (white, or dark on a light wallpaper) | 'white' | 'dark' | 'w0'–'w4' | 'custom'
   clockCustom: '#ffb36b',  // the colour picker's choice
+  greetingOn: false,       // optional quiet greeting above the date
+  greetingName: '',        // optional name for the greeting
+  widgetOpacity: 100,      // 40–100: glass opacity for the widget layer
+  clockSeconds: false,     // show subtle :ss after the clock
+  clockBreathe: false,     // very gentle ambient breathing fade on the clock
+  weatherTint: false,      // faint atmospheric vignette matching local weather
+  wallRotate: 'off',       // 'off' | 'tab' | 'hourly' | 'daily'
   wallBlur: 0,             // 0–20: how much the wallpaper is blurred
   clockFade: 0,            // 0–100: how much the clock fades out toward its bottom
+  autoMode: false,         // auto-switch between Work and Chill by time of day
+  autoWorkStart: 9,        // 0–23 hour when Work mode starts
+  autoWorkEnd: 18,         // 0–23 hour when Chill mode starts
+  autoNight: false,        // auto-enable Night mode in the evening (21:00–06:00)
 };
 
 // Services that can show a "Keep watching" card. To add one: a content-script
@@ -76,7 +89,7 @@ const watchKey = (id) => 'watch:' + id;
 // The clock belongs to the wallpaper on each mode. profile.wallClocks[wallpaperId] keeps
 // position (`top`), the CLOCK_KEYS, and whether the date shows. Switching pictures
 // restores that picture's clock instead of carrying the last one over.
-const CLOCK_KEYS = ['clock24', 'clockMini', 'clockScale', 'clockWeight', 'clockColor', 'clockCustom', 'clockFade'];
+const CLOCK_KEYS = ['clock24', 'clockMini', 'clockScale', 'clockWeight', 'clockFont', 'clockColor', 'clockCustom', 'clockFade', 'clockSeconds', 'clockBreathe'];
 const activeOf = (st) => st.profiles.find((p) => p.id === st.activeProfile);
 const wallKey = (p) => p?.wallpaper || 'builtin';
 function clockDefaults(id) {
@@ -213,7 +226,14 @@ function applyTypeStyle() {
   document.body.classList.toggle('no-date', st.showDate === false);
   root.setProperty('--clock-scale', st.clockScale / 100);
   root.setProperty('--clock-weight', st.clockWeight);
+  const font = st.clockFont || 'oswald';
+  if (font === 'oswald') delete document.body.dataset.clockFont;
+  else document.body.dataset.clockFont = font;
   root.setProperty('--wall-blur', st.wallBlur || 0);
+  root.setProperty('--widget-opacity', (Number(st.widgetOpacity ?? 100)) / 100);
+  document.body.classList.toggle('clock-breathe', !!st.clockBreathe);
+  if (!st.weatherTint) delete document.body.dataset.wxTint;
+  else if (lastWeatherData) applyWeatherTint(lastWeatherData);
   setClock24(st.clock24); // widgets, weather and Notes follow the clock's 12/24-hour choice
   root.setProperty('--bar-scale', st.barScale / 100);
   document.body.classList.toggle('clock-mini', !!st.clockMini);
@@ -323,23 +343,49 @@ function showIcon(id, src) {
 const dateEl = $('#dateText');
 const clockEl = $('#clock');
 let lastMinute = '';
+let tickTimer = null;
 function tick() {
+  clearTimeout(tickTimer);
+  if (document.hidden) return; // pause timers completely while tab is in the background
   const now = new Date();
   setClock24(state.settings.clock24); // every time on the page follows the clock's 12/24-hour choice
   let h = now.getHours();
   const m = String(now.getMinutes()).padStart(2, '0');
+  const sec = state.settings.clockSeconds ? ':' + String(now.getSeconds()).padStart(2, '0') : '';
   if (!state.settings.clock24) h = h % 12 || 12;
   const hh = state.settings.clock24 ? String(h).padStart(2, '0') : String(h);
-  const key = hh + ':' + m;
+  const key = hh + ':' + m + sec;
   if (key !== lastMinute) {
     lastMinute = key;
-    clockEl.textContent = `${hh}:${m}`;
+    clockEl.textContent = `${hh}:${m}${sec}`;
     dateEl.textContent = now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+    const gEl = $('#greeting');
+    if (gEl) {
+      if (state.settings.greetingOn) {
+        const hr = now.getHours();
+        const part = hr < 5 ? 'Good night' : hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : hr < 21 ? 'Good evening' : 'Good night';
+        const name = (state.settings.greetingName || '').trim();
+        gEl.textContent = name ? `${part}, ${name}` : part;
+        gEl.hidden = false;
+      } else {
+        gEl.hidden = true;
+      }
+    }
     document.title = 'New Tab';
     if (typeof fitTopbar === 'function') requestAnimationFrame(fitTopbar);
+    if (booted && typeof checkAutoSchedule === 'function') checkAutoSchedule(now);
+    if (booted && typeof checkWallRotation === 'function') checkWallRotation(now);
   }
-  setTimeout(tick, 1000 - now.getMilliseconds() + 5);
+  // Wake once per minute when seconds are off; once per second only when seconds are on.
+  const delay = state.settings.clockSeconds
+    ? (1000 - now.getMilliseconds() + 5)
+    : ((60 - now.getSeconds()) * 1000 - now.getMilliseconds() + 5);
+  tickTimer = setTimeout(tick, Math.max(200, delay));
 }
+document.addEventListener('visibilitychange', () => {
+  document.body.classList.toggle('tab-hidden', document.hidden);
+  if (!document.hidden && state) tick();
+});
 
 /* ============================ top bar ============================ */
 
@@ -472,7 +518,8 @@ function glideDockWidth(fromW) {
     updateArrows();
   }, 520);
 }
-async function switchMode(id) {
+async function switchMode(id, { manual = true } = {}) {
+  if (manual) lastAutoModeWindow = currentAutoWindow(new Date()).modeWindow;
   if (id === state.activeProfile || switching) return;
   switching = true;
   setDrawer(false);
@@ -534,10 +581,79 @@ function applyNight() {
   $('#nightBtn').setAttribute('aria-pressed', String(!!state.settings.night));
 }
 $('#nightBtn').addEventListener('click', () => {
+  lastAutoNightWindow = currentAutoWindow(new Date()).nightWindow;
   state.settings.night = !state.settings.night;
   applyNight();
   save();
 });
+
+/* ---------- time-of-day auto-switching ---------- */
+let lastAutoModeWindow = null;
+let lastAutoNightWindow = null;
+
+function isHourInRange(h, start, end) {
+  if (start === end) return false;
+  return start < end ? (h >= start && h < end) : (h >= start || h < end);
+}
+
+function currentAutoWindow(now = new Date()) {
+  const h = now.getHours();
+  const ws = Number(state.settings.autoWorkStart ?? 9);
+  const we = Number(state.settings.autoWorkEnd ?? 18);
+  const isWork = isHourInRange(h, ws, we);
+  const isNight = isHourInRange(h, 21, 6);
+  return { modeWindow: isWork ? 'work' : 'chill', nightWindow: isNight ? 'night' : 'day', isWork, isNight };
+}
+
+function checkAutoSchedule(now = new Date()) {
+  const win = currentAutoWindow(now);
+  if (state.settings.autoMode && modesOn()) {
+    const target = win.modeWindow;
+    if (target !== lastAutoModeWindow && state.profiles.some((p) => p.id === target)) {
+      lastAutoModeWindow = target;
+      if (state.activeProfile !== target) switchMode(target, { manual: false });
+    }
+  }
+  if (state.settings.autoNight) {
+    if (win.nightWindow !== lastAutoNightWindow) {
+      lastAutoNightWindow = win.nightWindow;
+      const wantNight = win.isNight;
+      if (!!state.settings.night !== wantNight) {
+        state.settings.night = wantNight;
+        applyNight();
+        save();
+      }
+    }
+  }
+}
+
+/* ---------- ambient Focus mode + local Web Audio sound ---------- */
+let focusOn = false;
+const focusAudio = createAmbientEngine();
+
+function startFocusSound(kind) {
+  for (const btn of $('#focusSounds').querySelectorAll('button')) {
+    btn.setAttribute('aria-checked', String(btn.dataset.sound === kind));
+  }
+  focusAudio.start(kind, +$('#focusVol').value || 35);
+}
+
+function setFocusMode(on) {
+  focusOn = !!on;
+  document.body.classList.toggle('focus-mode', focusOn);
+  const pill = $('#focusPill');
+  if (pill) pill.hidden = !focusOn;
+  $('#focusBtn')?.setAttribute('aria-pressed', String(focusOn));
+  if (!focusOn) startFocusSound('off');
+}
+
+$('#focusBtn')?.addEventListener('click', () => setFocusMode(!focusOn));
+$('#focusExit')?.addEventListener('click', () => setFocusMode(false));
+$('#focusSounds')?.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-sound]');
+  if (b) startFocusSound(b.dataset.sound);
+});
+$('#focusVol')?.addEventListener('input', (e) => focusAudio.setVolume(e.target.value));
 
 /* ============================ dock ============================ */
 
@@ -785,6 +901,20 @@ document.addEventListener('keydown', (e) => {
     showQuickSwitcher();
     return;
   }
+  if (e.key === 'f' && e.altKey) {
+    e.preventDefault();
+    setFocusMode(!focusOn);
+    return;
+  }
+  if (e.key === 'w' && e.altKey) {
+    e.preventDefault();
+    rotateWallpaper();
+    return;
+  }
+  if (e.key === 'Escape' && focusOn) {
+    setFocusMode(false);
+    return;
+  }
   if (e.key === 'Escape') {
     ctrlDown = false;
     hideQuickSwitcher();
@@ -821,66 +951,130 @@ function setupQuickSwitcher() {
       </button>
     </div>
     <div class="quick-switcher-input-wrapper">
-      <input type="text" id="quickSwitcherInput" class="quick-switcher-input" placeholder="Type to filter apps…" autocomplete="off" aria-label="Quick switcher filter">
+      <input type="text" id="quickSwitcherInput" class="quick-switcher-input" placeholder="Search apps, open tabs, or actions…" autocomplete="off" aria-label="Quick switcher filter">
     </div>
-    <div class="quick-switcher-results" id="quickSwitcherResults"></div>
+    <div class="quick-switcher-results" id="quickSwitcherResults" role="listbox"></div>
   `;
   document.body.appendChild(overlay);
 
-  // Close on esc
+  const input = overlay.querySelector('.quick-switcher-input');
+  let debounceTimeout = null;
+  let activeIdx = 0;
+
+  const setActive = (idx) => {
+    const items = [...overlay.querySelectorAll('.quick-switcher-item')];
+    if (!items.length) return;
+    activeIdx = (idx + items.length) % items.length;
+    items.forEach((it, i) => it.classList.toggle('is-active', i === activeIdx));
+    items[activeIdx]?.scrollIntoView({ block: 'nearest' });
+  };
+
   overlay.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      hideQuickSwitcher();
+    if (e.key === 'Escape') { e.preventDefault(); hideQuickSwitcher(); return; }
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActive(activeIdx + 1); return; }
+    if (e.key === 'ArrowUp') { e.preventDefault(); setActive(activeIdx - 1); return; }
+    if (e.key === 'Enter') {
+      const items = [...overlay.querySelectorAll('.quick-switcher-item')];
+      if (items[activeIdx]) { e.preventDefault(); items[activeIdx].click(); }
     }
   });
 
-  // Close button
   overlay.querySelector('.quick-switcher-close').addEventListener('click', hideQuickSwitcher);
-
-  // Input handler
-  const input = overlay.querySelector('.quick-switcher-input');
-  const results = overlay.querySelector('.quick-switcher-results');
-  let debounceTimeout = null;
 
   input.addEventListener('input', () => {
     if (debounceTimeout) clearTimeout(debounceTimeout);
-    debounceTimeout = setTimeout(() => renderQuickSwitcherResults(input.value), 150);
+    debounceTimeout = setTimeout(() => { activeIdx = 0; renderQuickSwitcherResults(input.value); }, 100);
   });
 
-  document.addEventListener('click', (e) => {
-    if (e.target.id === 'quickSwitcher') {
-      hideQuickSwitcher();
-    }
+  overlay.addEventListener('click', (e) => {
+    if (e.target.id === 'quickSwitcher') hideQuickSwitcher();
   });
+
+  renderQuickSwitcherResults('');
 }
 
-function renderQuickSwitcherResults(query) {
-  const all = allTiles();
-  const filtered = all.filter(t => {
-    const name = t.textContent || t.dataset.name || '';
-    return name.toLowerCase().includes(query.toLowerCase());
-  });
+function quickActions() {
+  const actions = [
+    { label: focusOn ? 'Exit Focus mode' : 'Enter Focus mode', badge: 'Alt+F', run: () => setFocusMode(!focusOn) },
+    { label: state.settings.night ? 'Turn off Night mode' : 'Turn on Night mode', badge: 'Night', run: () => { lastAutoNightWindow = currentAutoWindow(new Date()).nightWindow; state.settings.night = !state.settings.night; applyNight(); save(); } },
+    { label: 'Open Notes', badge: 'Notes', run: () => openNotes() },
+    { label: 'New note', badge: 'Notes', run: () => openNotes(null, { create: true }) },
+    { label: 'Open Settings', badge: 'Prefs', run: () => { if (!sdlg.open) openSettings(); } },
+  ];
+  if (modesOn()) {
+    for (const p of state.profiles) {
+      if (p.id !== state.activeProfile) {
+        actions.push({ label: `Switch to ${p.name} mode`, badge: 'Mode', run: () => switchMode(p.id) });
+      }
+    }
+  }
+  return actions;
+}
 
+async function renderQuickSwitcherResults(query) {
   const resultsEl = $('#quickSwitcherResults');
-  resultsEl.innerHTML = '';
+  if (!resultsEl) return;
+  const q = query.trim().toLowerCase();
 
-  if (filtered.length === 0) {
-    resultsEl.innerHTML = '<div class="quick-switcher-no-results">No apps found</div>';
-    return;
+  const apps = allTiles()
+    .map((el) => ({ el, name: (el.textContent || el.dataset.name || '').trim() }))
+    .filter((a) => a.name && (!q || a.name.toLowerCase().includes(q)));
+
+  const actions = quickActions().filter((a) => !q || a.label.toLowerCase().includes(q) || a.badge.toLowerCase().includes(q));
+
+  let tabs = [];
+  if (typeof chrome !== 'undefined' && chrome.tabs?.query) {
+    try {
+      const allTabs = await chrome.tabs.query({});
+      tabs = allTabs
+        .filter((t) => t.id && t.title && (!q || t.title.toLowerCase().includes(q) || (t.url || '').toLowerCase().includes(q)))
+        .slice(0, q ? 12 : 6);
+    } catch {}
   }
 
-  filtered.forEach((el, idx) => {
-    const item = document.createElement('div');
-    item.className = 'quick-switcher-item';
-    item.textContent = el.textContent || el.dataset.name || 'Unnamed';
-    item.dataset.id = el.dataset.id;
-    item.dataset.key = el.dataset.key;
-    item.addEventListener('click', () => {
-      hideQuickSwitcher();
-      el.focus();
-    });
-    resultsEl.appendChild(item);
-  });
+  resultsEl.innerHTML = '';
+  let first = true;
+
+  const addGroup = (heading, items) => {
+    if (!items.length) return;
+    const h = document.createElement('div');
+    h.className = 'quick-switcher-group';
+    h.textContent = heading;
+    resultsEl.appendChild(h);
+    for (const it of items) {
+      const row = document.createElement('div');
+      row.className = 'quick-switcher-item' + (first ? ' is-active' : '');
+      first = false;
+      row.setAttribute('role', 'option');
+      const title = document.createElement('span');
+      title.className = 'qs-title';
+      title.textContent = it.title;
+      row.appendChild(title);
+      if (it.badge) {
+        const badge = document.createElement('span');
+        badge.className = 'qs-badge';
+        badge.textContent = it.badge;
+        row.appendChild(badge);
+      }
+      row.addEventListener('click', () => { hideQuickSwitcher(); it.run(); });
+      resultsEl.appendChild(row);
+    }
+  };
+
+  addGroup('Actions', actions.map((a) => ({ title: a.label, badge: a.badge, run: a.run })));
+  addGroup('Apps', apps.map((a) => ({ title: a.name, badge: 'App', run: () => { a.el.focus(); a.el.click?.(); } })));
+  addGroup('Open tabs', tabs.map((t) => ({
+    title: t.title,
+    badge: (() => { try { return new URL(t.url).hostname.replace(/^www\./, ''); } catch { return 'Tab'; } })(),
+    run: () => {
+      chrome.tabs.update(t.id, { active: true });
+      if (t.windowId != null) chrome.windows?.update?.(t.windowId, { focused: true });
+    },
+  })));
+
+  if (!resultsEl.children.length) {
+    resultsEl.innerHTML = '<div class="quick-switcher-no-results">No matches found</div>';
+  }
 }
 
 function showQuickSwitcher() {
@@ -1167,23 +1361,37 @@ $('#appForm').addEventListener('submit', async (e) => {
 const POPULAR = {
   chill: [
     ['YouTube', 'https://www.youtube.com/'], ['Netflix', 'https://www.netflix.com/'], ['Prime Video', 'https://www.primevideo.com/'],
-    ['Spotify', 'https://open.spotify.com/'], ['Instagram', 'https://www.instagram.com/'], ['WhatsApp', 'https://web.whatsapp.com/'],
-    ['YouTube Music', 'https://music.youtube.com/'], ['X', 'https://x.com/'], ['Reddit', 'https://www.reddit.com/'],
-    ['Twitch', 'https://www.twitch.tv/'], ['Disney+', 'https://www.disneyplus.com/'], ['JioHotstar', 'https://www.hotstar.com/'],
-    ['Crunchyroll', 'https://www.crunchyroll.com/'], ['Apple TV', 'https://tv.apple.com/'], ['Pinterest', 'https://www.pinterest.com/'],
+    ['Spotify', 'https://open.spotify.com/'], ['YouTube Music', 'https://music.youtube.com/'], ['Apple Music', 'https://music.apple.com/'],
+    ['SoundCloud', 'https://soundcloud.com/'], ['Disney+', 'https://www.disneyplus.com/'], ['JioHotstar', 'https://www.hotstar.com/'],
+    ['Max', 'https://www.max.com/'], ['Hulu', 'https://www.hulu.com/'], ['Crunchyroll', 'https://www.crunchyroll.com/'],
+    ['Apple TV', 'https://tv.apple.com/'], ['Twitch', 'https://www.twitch.tv/'], ['Letterboxd', 'https://letterboxd.com/'],
+    ['Instagram', 'https://www.instagram.com/'], ['TikTok', 'https://www.tiktok.com/'], ['WhatsApp', 'https://web.whatsapp.com/'],
+    ['Telegram', 'https://web.telegram.org/'], ['Messenger', 'https://www.messenger.com/'], ['Snapchat', 'https://web.snapchat.com/'],
+    ['X', 'https://x.com/'], ['Threads', 'https://www.threads.net/'], ['Bluesky', 'https://bsky.app/'],
+    ['Reddit', 'https://www.reddit.com/'], ['Pinterest', 'https://www.pinterest.com/'],
   ],
   work: [
+    // AI tools
+    ['Claude', 'https://claude.ai/'], ['ChatGPT', 'https://chatgpt.com/'], ['Gemini', 'https://gemini.google.com/'],
+    ['Perplexity', 'https://www.perplexity.ai/'], ['DeepSeek', 'https://chat.deepseek.com/'], ['Grok', 'https://grok.com/'],
+    ['NotebookLM', 'https://notebooklm.google.com/'], ['Cursor', 'https://www.cursor.com/'], ['v0', 'https://v0.dev/'],
+    ['Lovable', 'https://lovable.dev/'],
+    // Developer tools
+    ['GitHub', 'https://github.com/'], ['GitLab', 'https://gitlab.com/'], ['Vercel', 'https://vercel.com/'],
+    ['Supabase', 'https://supabase.com/'], ['Postman', 'https://www.postman.com/'], ['CodePen', 'https://codepen.io/'],
+    ['Replit', 'https://replit.com/'], ['Stack Overflow', 'https://stackoverflow.com/'],
+    // Productivity & Design
     ['Gmail', 'https://mail.google.com/'], ['Calendar', 'https://calendar.google.com/'], ['Drive', 'https://drive.google.com/'],
-    ['Docs', 'https://docs.google.com/'], ['Sheets', 'https://sheets.google.com/'], ['Notion', 'https://www.notion.so/'],
-    ['Slack', 'https://app.slack.com/'], ['GitHub', 'https://github.com/'], ['Figma', 'https://www.figma.com/'],
-    ['Claude', 'https://claude.ai/'], ['ChatGPT', 'https://chatgpt.com/'], ['LinkedIn', 'https://www.linkedin.com/'],
-    ['Outlook', 'https://outlook.office.com/'], ['Teams', 'https://teams.microsoft.com/'], ['Zoom', 'https://app.zoom.us/'],
-    ['Canva', 'https://www.canva.com/'], ['Trello', 'https://trello.com/'],
-    ['Google Meet', 'https://meet.google.com/'], ['Gemini', 'https://gemini.google.com/'], ['Perplexity', 'https://www.perplexity.ai/'],
-    ['Jira', 'https://www.atlassian.com/software/jira'], ['Asana', 'https://app.asana.com/'], ['Linear', 'https://linear.app/'],
-    ['Miro', 'https://miro.com/'], ['Dropbox', 'https://www.dropbox.com/'], ['Airtable', 'https://airtable.com/'],
-    ['ClickUp', 'https://app.clickup.com/'], ['Google Keep', 'https://keep.google.com/'], ['Microsoft 365', 'https://www.office.com/'],
-    ['Stack Overflow', 'https://stackoverflow.com/'], ['Discord', 'https://discord.com/app'], ['Todoist', 'https://app.todoist.com/'],
+    ['Docs', 'https://docs.google.com/'], ['Sheets', 'https://sheets.google.com/'], ['Google Keep', 'https://keep.google.com/'],
+    ['Google Meet', 'https://meet.google.com/'], ['Notion', 'https://www.notion.so/'], ['Obsidian', 'https://obsidian.md/'],
+    ['Linear', 'https://linear.app/'], ['Jira', 'https://www.atlassian.com/software/jira'], ['Slack', 'https://app.slack.com/'],
+    ['Discord', 'https://discord.com/app'], ['Teams', 'https://teams.microsoft.com/'], ['Zoom', 'https://app.zoom.us/'],
+    ['Outlook', 'https://outlook.office.com/'], ['Microsoft 365', 'https://www.office.com/'], ['LinkedIn', 'https://www.linkedin.com/'],
+    ['Figma', 'https://www.figma.com/'], ['Framer', 'https://www.framer.com/'], ['Canva', 'https://www.canva.com/'],
+    ['Excalidraw', 'https://excalidraw.com/'], ['Miro', 'https://miro.com/'], ['Loom', 'https://www.loom.com/'],
+    ['Raycast', 'https://www.raycast.com/'], ['Cal.com', 'https://cal.com/'], ['Todoist', 'https://app.todoist.com/'],
+    ['Trello', 'https://trello.com/'], ['Asana', 'https://app.asana.com/'], ['ClickUp', 'https://app.clickup.com/'],
+    ['Airtable', 'https://airtable.com/'], ['Dropbox', 'https://www.dropbox.com/'],
   ],
 };
 const addSheet = $('#addSheet');
@@ -1210,7 +1418,7 @@ function showAddTab(tab) {
 addSheet.querySelectorAll('#addTabs button').forEach((b) => b.addEventListener('click', () => showAddTab(b.dataset.tab)));
 $('#addClose').addEventListener('click', () => addSheet.close());
 addSheet.addEventListener('click', (e) => { if (e.target === addSheet) addSheet.close(); }); // click on the backdrop
-addSheet.addEventListener('close', () => { quick.seq++; resetQuick(); });
+addSheet.addEventListener('close', () => { quick.seq++; resetQuick(); popQueue.length = 0; popIcons = null; });
 
 /* ---------- popular-pick icons: found like bar icons, cached briefly ---------- */
 // Kept for two weeks then dropped; an icon moves to the app itself once it's added.
@@ -1234,7 +1442,7 @@ function savePopIcons() {
 }
 const popSrc = (icon) => (icon.kind === 'remote' ? icon.url : icon.dataUrl);
 // A saved pick is reusable once it has a plain icon (nothing drawn behind it).
-const popFresh = (v) => v && Date.now() - v.at < POP_TTL && (v.icon?.kind === 'remote' || !!v.bare);
+const popFresh = (v) => v && Date.now() - v.at < POP_TTL && !String(v.bare || '').startsWith('data:image/svg+xml') && (v.icon?.kind === 'remote' || (!!v.bare && !String(v.icon?.dataUrl || '').startsWith('data:image/svg+xml')));
 const popPending = new Set();
 function queuePopIcon(name, url, host) {
   if (popPending.has(host)) return;
@@ -1415,8 +1623,10 @@ async function renderPopular({ fan = false } = {}) {
     b.innerHTML = `<span class="pop-icon${hit ? ' full' : ''}"><img alt=""></span><span class="pop-name"></span><span class="pop-tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>`;
     b.querySelector('.pop-name').textContent = name;
     const img = b.querySelector('img');
+    img.loading = 'lazy';
+    img.decoding = 'async';
     img.referrerPolicy = 'strict-origin-when-cross-origin';
-    img.src = hit ? popSrc(hit) : `https://www.google.com/s2/favicons?domain=${host}&sz=64`;
+    img.src = hit ? popSrc(hit) : `https://www.google.com/s2/favicons?domain=${host}&sz=128`;
     img.onerror = () => { img.onerror = null; img.parentElement.classList.add('full'); img.src = letterTile(name); };
     if (!popFresh(saved)) queuePopIcon(name, url, host);
     b.addEventListener('click', async () => {
@@ -1556,6 +1766,27 @@ const SETTINGS = [
         refresh: () => renderEngineRow(),
       },
       { type: 'slider', key: 'wallBlur', label: 'Wallpaper blur', advanced: true, min: 0, max: 20, step: 1, format: (v) => (+v ? String(v) : 'Off'), onChange: () => applyTypeStyle() },
+      {
+        type: 'segment', key: 'wallRotate', label: 'Auto-rotate',
+        hint: 'Cycles through your built-in and custom wallpapers, keeping each one’s clock position',
+        options: [
+          { value: 'off', label: 'Off' },
+          { value: 'tab', label: 'New tab' },
+          { value: 'hourly', label: 'Hourly' },
+          { value: 'daily', label: 'Daily' },
+        ],
+        onChange: () => { lastWallRotateBucket = null; save(); },
+      },
+      {
+        type: 'toggle', key: 'weatherTint', label: 'Weather atmosphere', advanced: true,
+        hint: 'Adds a very faint tint matching local weather (requires Weather on)',
+        onChange: () => { applyTypeStyle(); save(); },
+      },
+      {
+        type: 'slider', key: 'widgetOpacity', label: 'Widget opacity', advanced: true,
+        min: 40, max: 100, step: 5, format: (v) => v + '%',
+        onChange: () => { applyTypeStyle(); save(); },
+      },
     ],
   },
   {
@@ -1570,6 +1801,17 @@ const SETTINGS = [
         get: currentClockTop, set: setClockTop, off: () => !!state.settings.clockMini,
       },
       { ...typeSlider('clockScale', 'Size', 50, 150, 1, pct), off: () => !!state.settings.clockMini },
+      {
+        type: 'segment', label: 'Font', off: () => !!state.settings.clockMini,
+        options: [
+          { value: 'oswald', label: 'Oswald' },
+          { value: 'inter', label: 'Clean' },
+          { value: 'serif', label: 'Serif' },
+          { value: 'mono', label: 'Mono' },
+        ],
+        get: () => state.settings.clockFont || 'oswald',
+        set: (v) => { state.settings.clockFont = v; applyTypeStyle(); save(); },
+      },
       { ...typeSlider('clockWeight', 'Weight', 200, 700, 1), advanced: true, off: () => !!state.settings.clockMini },
       {
         type: 'slider', label: 'Fade', hint: 'Fades out toward the bottom, into the scene', advanced: true, min: 0, max: 100, step: 5, format: (v) => (+v ? v + '%' : 'Off'),
@@ -1585,6 +1827,25 @@ const SETTINGS = [
       {
         type: 'toggle', label: 'Show date', advanced: true, hint: 'The day and date above the time',
         get: () => state.settings.showDate !== false, set: (v) => { state.settings.showDate = v; save(); }, onChange: () => applyTypeStyle(),
+      },
+      {
+        type: 'toggle', key: 'greetingOn', label: 'Show greeting', advanced: true,
+        hint: 'A quiet Good morning / evening line above the date',
+        onChange: () => { lastMinute = ''; tick(); save(); },
+      },
+      {
+        type: 'text', key: 'greetingName', label: 'Greeting name', advanced: true, when: () => !!state.settings.greetingOn,
+        placeholder: 'Optional name',
+        onChange: () => { lastMinute = ''; tick(); save(); },
+      },
+      {
+        type: 'toggle', key: 'clockSeconds', label: 'Show seconds', advanced: true,
+        onChange: () => { lastMinute = ''; tick(); save(); },
+      },
+      {
+        type: 'toggle', key: 'clockBreathe', label: 'Subtle breathing fade', advanced: true,
+        hint: 'A slow, quiet opacity pulse on the clock (disabled with reduced motion)',
+        onChange: () => { applyTypeStyle(); save(); },
       },
       {
         type: 'toggle', key: 'clockMini', label: 'Small, in the top bar', advanced: true,
@@ -1773,6 +2034,29 @@ const SETTINGS = [
         get: () => !!state.settings.splitModes,
         set: (v) => { setSplitModes(v); syncAdvanced(); },
       },
+      {
+        type: 'toggle', key: 'autoMode', label: 'Switch by time of day', when: modesOn,
+        hint: () => {
+          const fmt = (h) => String(h).padStart(2, '0') + ':00';
+          return `Automatically switches to Work from ${fmt(state.settings.autoWorkStart ?? 9)} to ${fmt(state.settings.autoWorkEnd ?? 18)}, and Chill outside those hours`;
+        },
+        onChange: (v) => { lastAutoModeWindow = null; if (v) checkAutoSchedule(); },
+      },
+      {
+        type: 'slider', key: 'autoWorkStart', label: 'Work starts', when: () => modesOn() && !!state.settings.autoMode,
+        min: 0, max: 23, step: 1, format: (v) => String(v).padStart(2, '0') + ':00',
+        onChange: () => { lastAutoModeWindow = null; checkAutoSchedule(); },
+      },
+      {
+        type: 'slider', key: 'autoWorkEnd', label: 'Chill starts', when: () => modesOn() && !!state.settings.autoMode,
+        min: 0, max: 23, step: 1, format: (v) => String(v).padStart(2, '0') + ':00',
+        onChange: () => { lastAutoModeWindow = null; checkAutoSchedule(); },
+      },
+      {
+        type: 'toggle', key: 'autoNight', label: 'Auto night mode',
+        hint: 'Dims automatically from 21:00 to 06:00',
+        onChange: (v) => { lastAutoNightWindow = null; if (v) checkAutoSchedule(); },
+      },
     ],
   },
   {
@@ -1783,10 +2067,18 @@ const SETTINGS = [
     summary: () => 'Save or restore your apps and settings',
     items: [
       {
-        type: 'buttons', label: 'Backup file', hint: 'Apps, modes and settings (not wallpapers)',
+        type: 'buttons', label: 'Backup file', hint: 'Apps, modes and settings. Secrets and sign-in tokens stay on this computer.',
         buttons: [
-          { label: 'Export', onClick: exportBackup },
+          { label: 'Export', onClick: () => exportBackup({ includeWallpapers: false }) },
+          { label: 'Export with wallpapers', onClick: () => exportBackup({ includeWallpapers: true }) },
           { label: 'Import', file: true, accept: 'application/json', onFile: importBackup },
+        ],
+      },
+      {
+        type: 'buttons', label: 'Theme bundle', hint: 'Share your current wallpaper, clock position, font and colour as one file.',
+        buttons: [
+          { label: 'Export theme', onClick: exportThemeBundle },
+          { label: 'Import theme', file: true, accept: 'application/json', onFile: importThemeBundle },
         ],
       },
       {
@@ -1854,7 +2146,7 @@ async function resetClock() {
   if (!(await uiConfirm({ title: 'Reset the clock?', message: 'Position, size, weight, fade, colour, 24-hour time, date and small clock go back to how they started.', confirmLabel: 'Reset' }))) return;
   const st = state.settings, p = profile();
   const id = wallKey(p);
-  for (const k of ['clockScale', 'clockWeight', 'clockColor', 'clockCustom', 'clockMini', 'clock24']) st[k] = DEFAULT_SETTINGS[k];
+  for (const k of ['clockScale', 'clockWeight', 'clockFont', 'clockColor', 'clockCustom', 'clockMini', 'clock24']) st[k] = DEFAULT_SETTINGS[k];
   delete st.showDate;
   st.clockFade = BUILTINS[id]?.clockFade ?? currentWallRec?.clockFade ?? 0;
   if (p.wallClocks?.[id]) delete p.wallClocks[id].top;
@@ -1864,7 +2156,36 @@ async function resetClock() {
   save(); widgets.reset(); settingsUI.refresh();
 }
 
-async function exportBackup() {
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+
+async function dataUrlToBlob(url) {
+  return (await fetch(url)).blob();
+}
+
+async function serializeWallpaper(rec) {
+  const out = { id: rec.id, name: rec.name, createdAt: rec.createdAt || Date.now(), clockTop: rec.clockTop, clockFade: rec.clockFade };
+  if (rec.bg) out.bg = await blobToDataUrl(rec.bg);
+  if (rec.fg) out.fg = await blobToDataUrl(rec.fg);
+  if (rec.thumb) out.thumb = await blobToDataUrl(rec.thumb);
+  return out;
+}
+
+async function deserializeWallpaper(raw) {
+  const rec = { id: raw.id || 'wall_' + uid(), name: raw.name || 'Imported wallpaper', createdAt: raw.createdAt || Date.now(), clockTop: raw.clockTop, clockFade: raw.clockFade };
+  if (raw.bg) rec.bg = await dataUrlToBlob(raw.bg);
+  if (raw.fg) rec.fg = await dataUrlToBlob(raw.fg);
+  if (raw.thumb) rec.thumb = await dataUrlToBlob(raw.thumb);
+  return rec;
+}
+
+async function exportBackup({ includeWallpapers = false } = {}) {
   const all = await store.getAll();
   for (const k of Object.keys(all)) if (/^(pinterest|gitlab|jira|gacc|upd):/.test(k) || k === POP_KEY) delete all[k]; // sign-in and caches stay on this computer
   // The Events widget's calendar link is a secret address (anyone with it can read the calendar):
@@ -1872,10 +2193,15 @@ async function exportBackup() {
   for (const p of all.state?.profiles || []) {
     for (const w of p.widgets || []) if (w.type === 'agenda' && w.data?.url) { w.data = { ...w.data }; delete w.data.url; }
   }
-  const blob = new Blob([JSON.stringify({ betterTab: 1, ...all }, null, 1)], { type: 'application/json' });
+  const payload = { betterTab: 1, ...all };
+  if (includeWallpapers) {
+    const walls = await listWallpapers().catch(() => []);
+    if (walls.length) payload._wallpapers = await Promise.all(walls.map(serializeWallpaper));
+  }
+  const blob = new Blob([JSON.stringify(payload, null, 1)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'coretab-backup.json';
+  a.download = includeWallpapers ? 'coretab-full-backup.json' : 'coretab-backup.json';
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
@@ -1897,12 +2223,61 @@ async function importBackup(file) {
   try {
     const data = JSON.parse(await file.text());
     if (!data.state?.profiles) throw new Error();
+    const walls = Array.isArray(data._wallpapers) ? data._wallpapers : [];
     // keep only real saved data: the main state and prefixed keys like icon:, watch:, wx:
     for (const k of Object.keys(data)) if (k !== 'state' && !k.includes(':')) delete data[k];
     await store.set(data);
+    for (const w of walls) {
+      if (w?.bg) await putWallpaper(await deserializeWallpaper(w));
+    }
     location.reload();
   } catch {
     uiAlert({ title: 'Can’t import this file', message: 'That file isn’t a backup from this new tab page. Choose a file made with Export.' });
+  }
+}
+
+async function exportThemeBundle() {
+  const p = profile();
+  const id = wallKey(p);
+  const clock = { top: currentClockTop() };
+  for (const k of CLOCK_KEYS) clock[k] = state.settings[k];
+  if ('showDate' in state.settings) clock.showDate = state.settings.showDate;
+  const bundle = { coretabTheme: 1, name: BUILTINS[id]?.name || currentWallRec?.name || 'Theme', wallpaperId: id, clock };
+  if (!BUILTINS[id] && currentWallRec?.bg) {
+    bundle.wallpaper = await serializeWallpaper(currentWallRec);
+  }
+  const slug = bundle.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'theme';
+  const blob = new Blob([JSON.stringify(bundle, null, 1)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `coretab-theme-${slug}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+async function importThemeBundle(file) {
+  try {
+    const bundle = JSON.parse(await file.text());
+    if (bundle?.coretabTheme !== 1 || !bundle.clock) throw new Error();
+    const p = profile();
+    let targetId = bundle.wallpaperId || 'builtin';
+    if (bundle.wallpaper?.bg) {
+      const rec = await deserializeWallpaper({ ...bundle.wallpaper, id: 'wall_' + uid() });
+      await putWallpaper(rec);
+      targetId = rec.id;
+    } else if (!BUILTINS[targetId]) {
+      targetId = 'dusk';
+    }
+    p.wallpaper = targetId;
+    p.wallClocks = { ...p.wallClocks, [targetId]: { ...bundle.clock } };
+    loadClock();
+    applyTypeStyle();
+    await applyWallpaper();
+    applyClockTop();
+    save();
+    settingsUI.refresh();
+  } catch {
+    uiAlert({ title: 'Can’t import this theme', message: 'That file isn’t a valid coretab theme bundle.' });
   }
 }
 
@@ -2441,13 +2816,75 @@ async function weatherCoords() {
   }
 }
 
+let lastWeatherData = null;
+function applyWeatherTint(w) {
+  if (!state.settings.weatherTint || !w) { delete document.body.dataset.wxTint; return; }
+  const code = w.code ?? 0;
+  let tint = 'clear';
+  if (code >= 71 && code <= 86) tint = 'snow';
+  else if (code >= 51 && code <= 67 || code >= 80 && code <= 99) tint = 'rain';
+  else if (code >= 2 && code <= 48) tint = 'cloudy';
+  else tint = w.isDay ? 'sunny' : 'night';
+  document.body.dataset.wxTint = tint;
+}
+
 function paintWeather(w) {
-  if (!w || !state.settings.weatherOn) { wxEl.hidden = true; return; }
+  lastWeatherData = w || null;
+  if (!w || !state.settings.weatherOn) { wxEl.hidden = true; delete document.body.dataset.wxTint; return; }
   $('#wxIcon').innerHTML = iconSvg(w.code, w.isDay);
   $('#wxTemp').textContent = `${Math.round(w.temp)}°${w.unit === 'fahrenheit' ? 'F' : 'C'}`;
   wxEl.title = [describe(w.code), w.name].filter(Boolean).join(' · ');
   wxEl.hidden = false;
+  applyWeatherTint(w);
   fitTopbar();
+}
+
+/* ---------- wallpaper rotation ---------- */
+let lastWallRotateBucket = null;
+function wallRotateBucket(mode, now = new Date()) {
+  if (mode === 'hourly') return `${now.toDateString()}-${now.getHours()}`;
+  if (mode === 'daily') return now.toDateString();
+  return null;
+}
+
+async function rotateWallpaper() {
+  const builtinIds = Object.keys(BUILTINS);
+  const customIds = (await listWallpapers().catch(() => [])).map((w) => w.id);
+  const pool = [...builtinIds, ...customIds];
+  if (pool.length < 2) return;
+  const p = profile();
+  const idx = pool.indexOf(p.wallpaper);
+  const nextId = pool[(idx + 1) % pool.length];
+  stashClock();
+  p.wallpaper = nextId;
+  loadClock();
+  applyTypeStyle();
+  await applyWallpaper();
+  applyClockTop();
+  save();
+}
+
+function checkWallRotation(now = new Date(), { onBoot = false } = {}) {
+  const mode = state.settings.wallRotate || 'off';
+  if (mode === 'off') return;
+  if (mode === 'tab') {
+    if (onBoot) rotateWallpaper();
+    return;
+  }
+  const bucket = wallRotateBucket(mode, now);
+  if (!bucket) return;
+  if (onBoot) {
+    const saved = localStorage.getItem('coretab:wallBucket');
+    if (saved && saved !== bucket) rotateWallpaper();
+    localStorage.setItem('coretab:wallBucket', bucket);
+    lastWallRotateBucket = bucket;
+    return;
+  }
+  if (bucket !== lastWallRotateBucket) {
+    lastWallRotateBucket = bucket;
+    localStorage.setItem('coretab:wallBucket', bucket);
+    rotateWallpaper();
+  }
 }
 
 async function refreshWeather(force = false) {
@@ -2474,7 +2911,7 @@ async function refreshWeather(force = false) {
     wxBusy = false;
   }
 }
-setInterval(() => refreshWeather(), WX_TTL);
+setInterval(() => { if (!document.hidden) refreshWeather(); }, WX_TTL);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshWeather(); });
 
 /* weather location row (rendered inside Settings) */
@@ -3029,7 +3466,18 @@ async function boot() {
   const got = await store.get('state');
   const firstNotes = !got.state?.notesAdded; // Notes was just added to the bar: keep that
   state = normalize(got.state?.profiles ? got.state : freshState());
-  if (state !== got.state || firstNotes) await store.set({ state });
+  // Clear any old synthetic SVG icons saved from the removed brand-icons.js so real company logos are re-fetched.
+  let clearedSvg = false;
+  for (const p of state.profiles) {
+    for (const a of p.apps || []) {
+      if (a.icon?.dataUrl?.startsWith('data:image/svg+xml') && a.builtin !== 'notes') {
+        a.icon = null;
+        clearedSvg = true;
+      }
+    }
+  }
+  if (clearedSvg) await store.remove(POP_KEY);
+  if (state !== got.state || firstNotes || clearedSvg) await store.set({ state });
   // Load every mode's icons before widgets draw, so app folders show real icons, not letters.
   await loadIcons(state.profiles.flatMap((p) => p.apps));
   document.body.dataset.mode = state.activeProfile;
@@ -3040,6 +3488,8 @@ async function boot() {
   applyWidgetsShown();
   applySearchOn(); searchUI.refresh();
   tick();
+  checkAutoSchedule();
+  checkWallRotation(new Date(), { onBoot: true });
   renderProfiles();
   await renderDock();
   // The widgets' area ends above the bar and Keep watching: lay them out once those are drawn.

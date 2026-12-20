@@ -47,7 +47,7 @@ function score(app, q) {
 
 export function createSearch({ root, getApps, iconFor, getEngine, setEngine, getOptions = () => ({}) }) {
   root.innerHTML = `
-    <div class="sr-results" id="srResults" aria-live="polite"><div class="sr-label">Apps</div><div class="sr-apps" role="listbox"></div></div>
+    <div class="sr-results" id="srResults" aria-live="polite"><div class="sr-label">Apps</div><div class="sr-apps" role="listbox"></div><div class="sr-tabs-box" hidden><div class="sr-tabs-label">Open tabs</div><div class="sr-tabs-list"></div></div></div>
     <div class="sr-menu" id="srMenu" role="listbox" aria-label="Search with"></div>
     <div class="sr-bar">
       <span class="sr-glass-icon">${ICON.search}</span><button type="button" class="sr-engine" aria-label="Choose where to search" aria-haspopup="listbox"><span class="sr-ename"></span><span class="sr-chev">${ICON.chev}</span></button>
@@ -62,7 +62,10 @@ export function createSearch({ root, getApps, iconFor, getEngine, setEngine, get
   const menu = root.querySelector('.sr-menu');
   const results = root.querySelector('.sr-results');
   const appsBox = results.querySelector('.sr-apps');
+  const tabsBox = results.querySelector('.sr-tabs-box');
+  const tabsList = results.querySelector('.sr-tabs-list');
   const hint = root.querySelector('.sr-hint-inner');
+  let tabQuerySeq = 0;
   let matches = [];
   let sel = 0;            // index in matches; matches.length = the "search" option
   let lastKey = '';
@@ -167,7 +170,48 @@ export function createSearch({ root, getApps, iconFor, getEngine, setEngine, get
       return b;
     });
     appsBox.replaceChildren(...next);
+    renderOpenTabs(q);
     renderHint();
+  }
+
+  async function renderOpenTabs(q) {
+    const seq = ++tabQuerySeq;
+    if (!q || typeof chrome === 'undefined' || !chrome.tabs?.query) {
+      tabsBox.hidden = true;
+      tabsList.replaceChildren();
+      return;
+    }
+    try {
+      const allTabs = await chrome.tabs.query({});
+      if (seq !== tabQuerySeq) return;
+      const hits = allTabs
+        .filter((t) => t.id && t.title && (t.title.toLowerCase().includes(q) || (t.url || '').toLowerCase().includes(q)))
+        .slice(0, 4);
+      tabsBox.hidden = !hits.length;
+      root.classList.toggle('has-results', matches.length > 0 || hits.length > 0);
+      tabsList.replaceChildren(...hits.map((t) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'sr-tab-btn';
+        btn.addEventListener('mousedown', (e) => e.preventDefault());
+        btn.addEventListener('click', () => {
+          chrome.tabs.update(t.id, { active: true });
+          if (t.windowId != null) chrome.windows?.update?.(t.windowId, { focused: true });
+          close(true);
+          input.blur();
+        });
+        const title = document.createElement('span');
+        title.className = 'sr-tab-title';
+        title.textContent = t.title;
+        const host = document.createElement('span');
+        host.className = 'sr-tab-host';
+        try { host.textContent = new URL(t.url).hostname.replace(/^www\./, ''); } catch { host.textContent = 'Tab'; }
+        btn.append(title, host);
+        return btn;
+      }));
+    } catch {
+      if (seq === tabQuerySeq) tabsBox.hidden = true;
+    }
   }
 
   function renderHint() {

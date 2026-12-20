@@ -9,10 +9,11 @@
 </head>
 <body>
   <!-- Wallpaper, clock, then the mountain cut-out on top so the clock sits behind the peaks -->
-  <img class="wall" id="wallBg" alt="" draggable="false">
+  <img class="wall" id="wallBg" alt="" draggable="false" decoding="async" fetchpriority="high">
   <div class="sky-shade"></div>
 
   <section class="time clock-hold" aria-live="off"><!-- held until placed: see showClockFirst in app.js -->
+    <div class="greeting" id="greeting" hidden></div>
     <div class="date" id="date">
       <span id="dateText"></span>
       <span class="weather" id="weather" hidden>
@@ -24,7 +25,7 @@
     <div class="clock" id="clock"></div>
   </section>
 
-  <img class="wall wall-fg" id="wallFg" alt="" draggable="false">
+  <img class="wall wall-fg" id="wallFg" alt="" draggable="false" decoding="async" fetchpriority="high">
   <div class="night-shade"></div>
 
   <!-- Floating widgets (above the wallpaper, below the bar and settings) -->
@@ -34,6 +35,9 @@
     <nav class="profiles" id="profiles" aria-label="Mode"></nav>
     <button class="round-btn" id="widgetsBtn" title="Show widgets" aria-label="Show widgets" aria-pressed="true">
       <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></g></svg>
+    </button>
+    <button class="round-btn" id="focusBtn" title="Focus mode (Alt+F)" aria-label="Focus mode" aria-pressed="false">
+      <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2"/></g></svg>
     </button>
     <button class="round-btn" id="nightBtn" title="Night mode" aria-pressed="false">
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M20.2 14.6A8.5 8.5 0 0 1 9.4 3.8a.7.7 0 0 0-.9-.9A9.9 9.9 0 1 0 21.1 15.5a.7.7 0 0 0-.9-.9Z"/></svg>
@@ -201,6 +205,18 @@
       <div class="widget-cards" id="widgetCards"></div>
     </div>
   </dialog>
+
+  <!-- Ambient Focus mode pill (hidden unless Focus mode is on) -->
+  <div class="focus-pill" id="focusPill" hidden role="region" aria-label="Focus mode controls">
+    <div class="focus-sounds" id="focusSounds" role="radiogroup" aria-label="Ambient sound">
+      <button type="button" role="radio" data-sound="off" aria-checked="true">Off</button>
+      <button type="button" role="radio" data-sound="rain" aria-checked="false">Rain</button>
+      <button type="button" role="radio" data-sound="brown" aria-checked="false">Warm noise</button>
+      <button type="button" role="radio" data-sound="wind" aria-checked="false">Wind</button>
+    </div>
+    <input type="range" class="focus-vol" id="focusVol" min="0" max="100" value="35" aria-label="Ambient sound volume">
+    <button type="button" class="focus-exit" id="focusExit" title="Exit Focus mode (Esc)" aria-label="Exit Focus mode">Exit</button>
+  </div>
 
   <!-- 3D Wallpaper Engine, opened as an overlay -->
   <div class="engine-overlay" id="engineOverlay" hidden>

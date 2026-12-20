@@ -13,7 +13,7 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 export const NOTES_ICON = new URL('../assets/notes-icon.svg', import.meta.url).href;
 export const NOTES_LOGO = NOTES_ICON;
 
-let panel, data = { list: [], current: null }, loaded = false, saveT;
+let panel, data = { list: [], current: null }, loaded = false, saveT, activeTag = '', previewMode = false;
 
 async function load() {
   if (loaded) return;
@@ -32,7 +32,64 @@ export { titleOf, snippetOf, when };
 /** Notes for the widget: starred first, then the newest. */
 export async function listNotes() { await load(); return ordered(); }
 // Starred notes stay on top; otherwise the order notes were last edited.
-const ordered = () => [...data.list.filter((n) => n.star), ...data.list.filter((n) => !n.star)];
+const ordered = () => {
+  const base = [...data.list.filter((n) => n.star), ...data.list.filter((n) => !n.star)];
+  if (!activeTag) return base;
+  return base.filter((n) => (n.tags || []).includes(activeTag));
+};
+
+const parseTags = (raw) => [...new Set(String(raw || '').split(',').map((t) => t.trim().toLowerCase().replace(/^#+/, '')).filter(Boolean))].slice(0, 8);
+const allTags = () => [...new Set(data.list.flatMap((n) => n.tags || []))].sort();
+
+function escapeHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function renderMarkdown(md) {
+  let text = escapeHtml(md || '');
+  // Fenced code blocks
+  text = text.replace(/```([\s\S]*?)```/g, (_, code) => `<pre><code>${code.trim()}</code></pre>`);
+  const lines = text.split('\n');
+  const out = [];
+  let inList = false;
+  for (const line of lines) {
+    if (line.startsWith('<pre>')) { if (inList) { out.push('</ul>'); inList = false; } out.push(line); continue; }
+    const h = line.match(/^(#{1,3})\s+(.*)$/);
+    if (h) { if (inList) { out.push('</ul>'); inList = false; } out.push(`<h${h[1].length}>${inlineMd(h[2])}</h${h[1].length}>`); continue; }
+    const chk = line.match(/^-\s*\[([ xX])\]\s+(.*)$/);
+    if (chk) { if (!inList) { out.push('<ul class="nt-md-list">'); inList = true; } const done = chk[1].toLowerCase() === 'x'; out.push(`<li class="${done ? 'done' : ''}"><span class="nt-chk">${done ? '☑' : '☐'}</span> ${inlineMd(chk[2])}</li>`); continue; }
+    const li = line.match(/^[-*]\s+(.*)$/);
+    if (li) { if (!inList) { out.push('<ul class="nt-md-list">'); inList = true; } out.push(`<li>${inlineMd(li[1])}</li>`); continue; }
+    if (inList) { out.push('</ul>'); inList = false; }
+    if (!line.trim()) out.push('<div class="nt-md-gap"></div>');
+    else out.push(`<p>${inlineMd(line)}</p>`);
+  }
+  if (inList) out.push('</ul>');
+  return out.join('');
+}
+
+function inlineMd(s) {
+  return s
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+}
+
+function exportCurrentNote() {
+  const n = cur();
+  if (!n) return;
+  const title = titleOf(n);
+  const tagLine = (n.tags || []).length ? `Tags: ${n.tags.map((t) => '#' + t).join(' ')}\n\n` : '';
+  const content = `# ${title}\n\n${tagLine}${n.body || ''}\n`;
+  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'note';
+  const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${slug}.md`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+}
 
 const blank = (n) => !n.title.trim() && !n.body.trim();
 const titleOf = (n) => n.title.trim() || n.body.trim().split('\n')[0].slice(0, 60) || 'New note';
@@ -57,17 +114,26 @@ function build() {
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>
           </button>
         </div>
+        <div class="nt-tags-filter" id="ntTagsFilter" hidden></div>
         <ul class="nt-list" role="listbox" aria-label="Your notes"></ul>
       </aside>
       <div class="nt-main">
-        <button type="button" class="nt-star-main" aria-pressed="false" aria-label="Star this note" title="Star">${STAR}</button>
-        <button type="button" class="nt-close sp-close" aria-label="Close notes">
-          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>
-        </button>
+        <div class="nt-main-actions">
+          <button type="button" class="nt-tool-btn" id="ntPreviewBtn" aria-pressed="false" title="Toggle Markdown preview">Preview</button>
+          <button type="button" class="nt-tool-btn" id="ntExportBtn" title="Export note as Markdown">Export</button>
+          <button type="button" class="nt-star-main" aria-pressed="false" aria-label="Star this note" title="Star">${STAR}</button>
+          <button type="button" class="nt-close sp-close" aria-label="Close notes">
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
         <div class="nt-editor">
           <input class="nt-title" type="text" maxlength="120" placeholder="Title" aria-label="Note title">
-          <div class="nt-meta"></div>
-          <textarea class="nt-body" placeholder="Start writing…" aria-label="Note"></textarea>
+          <div class="nt-meta-row">
+            <div class="nt-meta"></div>
+            <input class="nt-tags-input" type="text" maxlength="120" placeholder="tags (comma-separated)" aria-label="Note tags">
+          </div>
+          <textarea class="nt-body" placeholder="Start writing… (Markdown supported)" aria-label="Note"></textarea>
+          <div class="nt-preview" hidden></div>
         </div>
         <div class="nt-empty">
           <p>No notes yet</p>
@@ -81,16 +147,60 @@ function build() {
   $('.nt-close').addEventListener('click', close);
   $('.nt-new').addEventListener('click', () => create());
   $('.nt-star-main').addEventListener('click', () => { const n = cur(); if (n) toggleStar(n); });
+  $('#ntExportBtn').addEventListener('click', exportCurrentNote);
+  $('#ntPreviewBtn').addEventListener('click', () => {
+    previewMode = !previewMode;
+    drawPreview();
+  });
   $('.nt-empty-new').addEventListener('click', () => create());
   panel.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.stopPropagation(); close(); }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'n') { e.preventDefault(); create(); }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); const n = cur(); if (n) toggleStar(n); }
   });
-  const title = $('.nt-title'), body = $('.nt-body');
+  const title = $('.nt-title'), body = $('.nt-body'), tagsIn = $('.nt-tags-input');
   title.addEventListener('input', () => edit({ title: title.value }));
   title.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); body.focus(); } });
   body.addEventListener('input', () => edit({ body: body.value }));
+  tagsIn.addEventListener('change', () => {
+    const tags = parseTags(tagsIn.value);
+    tagsIn.value = tags.join(', ');
+    if (activeTag && !allTags().includes(activeTag)) activeTag = '';
+    edit({ tags });
+    drawTagFilter();
+  });
+  tagsIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tagsIn.blur(); } });
+}
+
+function drawTagFilter() {
+  const bar = panel.querySelector('#ntTagsFilter');
+  if (!bar) return;
+  const tags = allTags();
+  bar.hidden = !tags.length;
+  if (!tags.length) { bar.innerHTML = ''; return; }
+  if (activeTag && !tags.includes(activeTag)) activeTag = '';
+  const chips = [{ tag: '', label: 'All' }, ...tags.map((t) => ({ tag: t, label: '#' + t }))];
+  bar.replaceChildren(...chips.map(({ tag, label }) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'nt-tag-chip' + (activeTag === tag ? ' on' : '');
+    b.textContent = label;
+    b.addEventListener('click', () => { activeTag = tag; drawTagFilter(); drawList(); });
+    return b;
+  }));
+}
+
+function drawPreview() {
+  const n = cur();
+  const body = panel.querySelector('.nt-body');
+  const prev = panel.querySelector('.nt-preview');
+  const btn = panel.querySelector('#ntPreviewBtn');
+  if (!body || !prev || !btn) return;
+  btn.setAttribute('aria-pressed', String(previewMode));
+  btn.textContent = previewMode ? 'Edit' : 'Preview';
+  body.hidden = previewMode;
+  prev.hidden = !previewMode;
+  if (previewMode) prev.innerHTML = renderMarkdown(n?.body || '');
 }
 
 const cur = () => data.list.find((n) => n.id === data.current);
@@ -212,9 +322,13 @@ function draw() {
   panel.classList.toggle('is-empty', !n);
   panel.querySelector('.nt-title').value = n?.title || '';
   panel.querySelector('.nt-body').value = n?.body || '';
+  const tagsIn = panel.querySelector('.nt-tags-input');
+  if (tagsIn) tagsIn.value = (n?.tags || []).join(', ');
+  drawTagFilter();
   drawList();
   drawMeta();
   drawStarMain();
+  drawPreview();
   // the editor slides in fresh for each note
   const ed = panel.querySelector('.nt-editor');
   if (n && ed.dataset.id !== n.id && !reducedMotion()) ed.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
