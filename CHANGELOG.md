@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.2.1 — 2026-12-20
+
+### Improvements
+- **Full-screen widget placement:** Drag and place widgets anywhere on the screen, including down the bottom corners beside the dock and Keep watching.
+- **App shortcut widget (`customapp`):** Pin any app from your dock (or any custom link) as a standalone `2×2` or `4×2` shortcut card with optional subtitle.
+- **Hide preinstalled wallpapers:** Remove built-in wallpapers from the picker and auto-rotation, with a **Restore hidden** button under **Settings → Wallpaper**.
+
 ## v1.2.0 — 2026-12-20
 
 ### Recently Closed Fixes
