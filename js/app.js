@@ -3225,25 +3225,42 @@ function recentThumb(url, favIconUrl) {
 }
 
 function recentCard(item) {
-  const { url, title, favIconUrl } = item;
+  const { url, title, favIconUrl, thumb: shot } = item;
   const card = document.createElement('a');
   card.className = 'watch-card';
-  card.dataset.key = uid();
+  card.dataset.key = url || uid();
   card.href = url;
   card.title = title || 'Recently closed';
 
   const thumb = document.createElement('div');
   thumb.className = 'wc-thumb';
-  const thumbUrl = recentThumb(url, favIconUrl);
-  if (thumbUrl) {
+  const GLOBE = '<svg class="wc-globe" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.7 2.6 14.3 0 17M12 3.5c-2.6 2.7-2.6 14.3 0 17"/></g></svg>';
+  const setFallback = () => {
+    const fb = recentThumb(url, favIconUrl);
+    thumb.classList.add('is-icon');
+    if (fb) {
+      const fimg = document.createElement('img');
+      fimg.alt = '';
+      fimg.loading = 'lazy';
+      fimg.decoding = 'async';
+      fimg.referrerPolicy = 'no-referrer';
+      fimg.src = fb;
+      fimg.onerror = () => { thumb.innerHTML = GLOBE; };
+      thumb.replaceChildren(fimg);
+    } else {
+      thumb.innerHTML = GLOBE;
+    }
+  };
+  if (shot) {
     const img = document.createElement('img');
     img.alt = '';
-    img.referrerPolicy = 'no-referrer';
-    img.src = thumbUrl;
-    img.onerror = () => { thumb.innerHTML = '<svg class="wc-play" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>'; };
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.src = shot;
+    img.onerror = setFallback;
     thumb.append(img);
   } else {
-    thumb.innerHTML = '<svg class="wc-play" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>';
+    setFallback();
   }
 
   const body = document.createElement('div');
@@ -3262,7 +3279,9 @@ function recentCard(item) {
     e.preventDefault(); e.stopPropagation();
     card.style.pointerEvents = 'none';
     await exit(card);
-    await store.remove(recentlyClosedKey);
+    const got = await store.get([recentlyClosedKey]);
+    const next = (got[recentlyClosedKey] || []).filter((it) => it.url !== url);
+    await store.set({ [recentlyClosedKey]: next });
     renderRecent();
   });
 
