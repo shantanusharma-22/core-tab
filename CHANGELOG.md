@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.2.0 — 2026-12-20
+
+### Recently Closed Fixes
+- **Exact tab screenshots:** `background.js` now captures throttled JPEG previews via `chrome.tabs.captureVisibleTab()` and seeds already-open tabs on startup/reload.
+- **Crisp icon fallback:** Never stretches small favicons across 16:9 cards (`.wc-thumb.is-icon`), and replaces the video play icon with a clean globe fallback.
+- **Single-card dismiss:** Clicking `×` now removes only that closed tab instead of clearing the whole list.
+
 ## v1.1.0 — 2026-12-20
 
 ### Calm & Visual Polish
