@@ -66,6 +66,7 @@ const DEFAULT_SETTINGS = {
   clockBreathe: false,     // very gentle ambient breathing fade on the clock
   weatherTint: false,      // faint atmospheric vignette matching local weather
   wallRotate: 'off',       // 'off' | 'tab' | 'hourly' | 'daily'
+  hiddenBuiltins: [],      // built-in wallpaper ids removed/hidden from the picker
   wallBlur: 0,             // 0–20: how much the wallpaper is blurred
   clockFade: 0,            // 0–100: how much the clock fades out toward its bottom
   autoMode: false,         // auto-switch between Work and Chill by time of day
@@ -1765,6 +1766,15 @@ const SETTINGS = [
         },
         refresh: () => renderEngineRow(),
       },
+      {
+        type: 'buttons', label: 'Built-in wallpapers',
+        when: () => (state.settings.hiddenBuiltins || []).length > 0,
+        hint: () => `${state.settings.hiddenBuiltins.length} hidden from the picker and rotation`,
+        buttons: [{
+          label: 'Restore hidden',
+          onClick: () => { state.settings.hiddenBuiltins = []; save(); renderWallGrid(); settingsUI.refresh(); },
+        }],
+      },
       { type: 'slider', key: 'wallBlur', label: 'Wallpaper blur', advanced: true, min: 0, max: 20, step: 1, format: (v) => (+v ? String(v) : 'Off'), onChange: () => applyTypeStyle() },
       {
         type: 'segment', key: 'wallRotate', label: 'Auto-rotate',
@@ -2651,7 +2661,9 @@ async function renderWallGrid() {
   thumbUrls.forEach(URL.revokeObjectURL); thumbUrls = [];
   let mine = [];
   try { mine = await listWallpapers(); } catch { /* storage unavailable */ }
-  const items = [...['dusk', 'glen', 'mist', 'builtin'].map((id) => ({ id, name: BUILTINS[id].name, thumb: BUILTINS[id].thumb })),
+  const hidden = new Set(state.settings.hiddenBuiltins || []);
+  const builtins = ['dusk', 'glen', 'mist', 'builtin'].filter((id) => !hidden.has(id));
+  const items = [...builtins.map((id) => ({ id, name: BUILTINS[id].name, thumb: BUILTINS[id].thumb })),
     ...mine.map((w) => { const u = URL.createObjectURL(w.thumb); thumbUrls.push(u); return { id: w.id, name: w.name, thumb: u, mine: true, clockFade: w.clockFade }; })];
   grid.innerHTML = '';
   for (const it of items) {
@@ -2664,22 +2676,29 @@ async function renderWallGrid() {
     const im = document.createElement('img'); im.src = it.thumb; im.alt = '';
     const nm = document.createElement('span'); nm.className = 'wi-name'; nm.textContent = it.name;
     b.append(im, nm);
-    if (it.mine) {
+    if (it.mine || items.length > 1) {
       const x = document.createElement('span');
-      x.className = 'wi-x'; x.title = 'Delete';
+      x.className = 'wi-x'; x.title = it.mine ? 'Delete' : 'Remove from picker';
       x.innerHTML = '<svg viewBox="0 0 24 24" width="11" height="11"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>';
       x.addEventListener('click', async (e) => {
         e.stopPropagation();
-        if (!(await uiConfirm({ title: `Delete “${it.name}”?`, message: 'Modes using it switch back to Mountains.', confirmLabel: 'Delete wallpaper', danger: true }))) return;
-        await deleteWallpaper(it.id);
+        if (it.mine) {
+          if (!(await uiConfirm({ title: `Delete “${it.name}”?`, message: 'Modes using it switch to another wallpaper.', confirmLabel: 'Delete wallpaper', danger: true }))) return;
+          await deleteWallpaper(it.id);
+        } else {
+          if (!(await uiConfirm({ title: `Remove “${it.name}”?`, message: 'It will be hidden from the picker and auto-rotation. You can restore it anytime under Settings → Wallpaper.', confirmLabel: 'Remove', danger: true }))) return;
+          state.settings.hiddenBuiltins = [...new Set([...(state.settings.hiddenBuiltins || []), it.id])];
+        }
+        const fallback = items.find((o) => o.id !== it.id)?.id || 'builtin';
         for (const p of state.profiles) if (p.wallpaper === it.id) {
           if (p.wallClocks) delete p.wallClocks[it.id];
-          p.wallpaper = 'builtin';
+          p.wallpaper = fallback;
         }
         loadClock();
         applyTypeStyle();
         save(); applyWallpaper();
         renderWallGrid();
+        settingsUI.refresh();
       });
       b.append(x);
     }
@@ -2848,7 +2867,8 @@ function wallRotateBucket(mode, now = new Date()) {
 }
 
 async function rotateWallpaper() {
-  const builtinIds = Object.keys(BUILTINS);
+  const hidden = new Set(state.settings.hiddenBuiltins || []);
+  const builtinIds = Object.keys(BUILTINS).filter((id) => !hidden.has(id));
   const customIds = (await listWallpapers().catch(() => [])).map((w) => w.id);
   const pool = [...builtinIds, ...customIds];
   if (pool.length < 2) return;
@@ -3352,19 +3372,15 @@ const widgets = createWidgetLayer({
     others: () => (modesOn() ? state.profiles.filter((p) => p.id !== state.activeProfile).map((p) => ({ id: p.id, name: p.name })) : []),
     listOf: (id) => { const p = state.profiles.find((x) => x.id === id); return p ? (p.widgets = p.widgets || []) : null; },
   },
-  // Imaginary rounded rectangle: under the mode switcher, above the Keep watching cards and bar.
-  // Left and right edges line up with the mode switcher and the night button.
-  // { noWatch: true } measures as if Keep watching were off (hidden for a moment in the same
-  // frame, so nothing flashes): the widget limit never counts its space.
+  // Full viewport with a small edge margin so widgets can be placed anywhere,
+  // including along the bottom corners beside the dock and Keep watching.
   getBounds: ({ noWatch = false } = {}) => {
-    const topEl = $('#profiles').hidden ? $('#nightBtn') : $('#profiles');
-    const right = $('#nightBtn').getBoundingClientRect().right || innerWidth - 16;
-    const left = $('#profiles').hidden ? innerWidth - right : $('#profiles').getBoundingClientRect().left;
+    const pad = 12;
     return {
-      left,
-      right,
-      top: topEl.getBoundingClientRect().bottom + 14,
-      bottom: (noWatch ? dockTopWithoutWatch() : dockStack.getBoundingClientRect().top) - 14,
+      left: pad,
+      right: Math.max(pad + 1, innerWidth - pad),
+      top: pad,
+      bottom: Math.max(pad + 1, (noWatch ? dockTopWithoutWatch() - 14 : innerHeight - pad)),
     };
   },
 });

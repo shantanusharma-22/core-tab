@@ -2060,4 +2060,97 @@ export const extraWidgets = {
       render();
     },
   },
+
+  customapp: {
+    name: 'App shortcut',
+    description: 'Pin any app from your dock (or any custom link) as its own standalone widget.',
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9.5 14.5l5-5M10 9.5h4.5V14"/></g></svg>',
+    hideName: true,
+    size: '2x2',
+    sizes: ['2x2', '4x2'],
+    create: () => ({ appId: '', name: '', url: '', subtitle: '', newTab: false, showSub: true }),
+    mount(body, w, api) {
+      const d = w.data;
+      const allApps = () => api.apps?.all() || [];
+      const linkedApp = () => (d.appId ? allApps().find((a) => a.id === d.appId) : null);
+
+      const render = () => {
+        const app = linkedApp();
+        const url = app?.url || d.url;
+        const name = app?.name || d.name || hostOf(url) || '';
+        const iconSrc = app && api.apps?.icon ? api.apps.icon(app) : (url ? faviconUrl(url) : '');
+
+        if (!url) {
+          const apps = allApps();
+          body.innerHTML = `
+            <div class="ca-pick">
+              <div class="ca-pick-title">Choose an app</div>
+              <div class="ca-pick-list"></div>
+              <form class="ca-pick-form" autocomplete="off">
+                <input type="text" class="ca-in-url" inputmode="url" placeholder="Or paste any link…" aria-label="Custom app link">
+                <button type="submit">Pin</button>
+              </form>
+            </div>`;
+          const listEl = body.querySelector('.ca-pick-list');
+          for (const a of apps.slice(0, 12)) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'ca-pick-item';
+            const img = document.createElement('img');
+            img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+            img.src = api.apps.icon(a);
+            const sp = document.createElement('span');
+            sp.textContent = a.name;
+            b.append(img, sp);
+            b.addEventListener('click', () => {
+              d.appId = a.id; d.name = a.name; d.url = a.url;
+              api.save?.(); render();
+            });
+            listEl.append(b);
+          }
+          body.querySelector('.ca-pick-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const raw = body.querySelector('.ca-in-url').value.trim();
+            if (!raw) return;
+            const href = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+            try {
+              const u = new URL(href);
+              d.appId = ''; d.url = u.href; d.name = hostOf(u.href);
+              api.save?.(); render();
+            } catch {}
+          });
+          return;
+        }
+
+        const isWide = w.size === '4x2';
+        body.innerHTML = `
+          <a class="ca-card${isWide ? ' wide' : ''}" href="">
+            <span class="ca-icon"><img alt="" loading="lazy" decoding="async"></span>
+            <span class="ca-meta">
+              <span class="ca-name"></span>
+              <span class="ca-sub"></span>
+            </span>
+          </a>`;
+        const a = body.querySelector('.ca-card');
+        a.href = url;
+        if (d.newTab) { a.target = '_blank'; a.rel = 'noopener'; }
+        const img = body.querySelector('.ca-icon img');
+        img.src = iconSrc;
+        img.onerror = () => { img.hidden = true; };
+        body.querySelector('.ca-name').textContent = name;
+        const sub = body.querySelector('.ca-sub');
+        const subText = d.subtitle || hostOf(url);
+        sub.textContent = subText;
+        sub.hidden = d.showSub === false || !subText;
+      };
+
+      render();
+    },
+    settings: (w) => [
+      { label: 'Subtitle', text: true, placeholder: 'Optional label', get: () => w.data.subtitle || '', set: (v) => { w.data.subtitle = v; } },
+      { label: 'Show subtitle', toggle: true, get: () => w.data.showSub !== false, set: (v) => { w.data.showSub = v; } },
+      { label: 'Open in', choice: [[false, 'Same tab'], [true, 'New tab']], get: () => !!w.data.newTab, set: (v) => { w.data.newTab = !!v; } },
+      { label: 'App', choice: [['reset', 'Change app']], get: () => '', set: () => { w.data.appId = ''; w.data.url = ''; w.data.name = ''; } },
+    ],
+  },
 };
